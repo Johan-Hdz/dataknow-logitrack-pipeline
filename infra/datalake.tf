@@ -21,7 +21,11 @@ resource "azurerm_storage_account" "datalake" {
 
   # Acceso por red pública: Databricks sin VNet propia, Data Factory y la máquina local la necesitan.
   # La protección está en la identidad (Entra ID + RBAC), no en la red. Ver README de infra.
-  public_network_access_enabled = true
+  # (public_network_access reemplaza a public_network_access_enabled, obsoleto en azurerm 5.x)
+  public_network_access = "Enabled"
+
+  # Sin usuarios locales de SFTP/NFS: el único acceso es con identidades de Entra ID
+  local_user_enabled = false
 
   blob_properties {
     delete_retention_policy {
