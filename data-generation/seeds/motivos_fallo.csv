@@ -1,0 +1,6 @@
+motivo_fallo_cod,descripcion,peso
+DEST_AUS,Destinatario ausente,0.41
+DIR_INC,Dirección incorrecta,0.27
+ZONA_DIF,Zona de difícil acceso,0.18
+PAQ_RECH,Paquete rechazado,0.09
+OTRO,Otros,0.05

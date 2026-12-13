@@ -1,0 +1,256 @@
+# =============================================================================
+# config.yaml — parámetros de generación de datos sintéticos (Fase 1)
+#
+# Único lugar donde se cambian volúmenes, fechas, semilla y probabilidades.
+# Los catálogos de valores (ciudades, causas, vehículos, segmentos, novedades)
+# viven en seeds/*.csv. Las proporciones suman 1.0 dentro de cada bloque.
+# Los IDs entre paréntesis remiten a los supuestos (S-xx), reglas (Rxx) y
+# anomalías (Axx) documentados en el README y en docs/.
+# =============================================================================
+
+semilla: 42
+
+# -----------------------------------------------------------------------------
+# Ventana temporal (S-04, S-05)
+# -----------------------------------------------------------------------------
+fechas:
+  inicio: 2025-12-01
+  fin: 2026-11-30
+  dias_reservados_incremental: 7   # última semana: lotes para probar la carga incremental de Bronze
+  zona_horaria: America/Bogota     # UTC-5, sin horario de verano
+  fundacion_empresa: 2016-01-01    # límite inferior válido de fechas (A4)
+
+# -----------------------------------------------------------------------------
+# Volúmenes mínimos del enunciado (S-03)
+# -----------------------------------------------------------------------------
+volumenes:
+  GEO_ZONAS: 300
+  CLI_REMITENTES: 200
+  OPE_CONDUCTORES: 500
+  TMS_ENVIOS: 2000000
+  GPS_RUTAS: 100000
+  CAL_DESTINATARIOS: 300000
+  DIR_NOVEDADES: 150000
+
+# -----------------------------------------------------------------------------
+# Estacionalidad de envíos: 35 000 diarios regulares contra 90 000 en pico
+# -----------------------------------------------------------------------------
+estacionalidad:
+  meses_pico: [11, 12]
+  factor_pico: 2.57          # 90 000 / 35 000
+  dias_rampa: 15             # subida lineal antes del pico
+  factor_domingo: 0.75       # los domingos operan al 75 % de un día típico
+  factor_festivo: 0.60       # festivos de Colombia (librería holidays)
+
+# -----------------------------------------------------------------------------
+# Horarios de operación
+# -----------------------------------------------------------------------------
+horarios:
+  corte_sla: "10:00"         # antes: entrega el mismo día; después: siguiente día hábil (R1)
+  hora_fin_entrega_programada: "20:00"
+  # Peso relativo de recepción de pedidos por hora (07:00 a 18:00); pico antes de las 10:00
+  recepcion_por_hora:
+    7: 0.08
+    8: 0.13
+    9: 0.15
+    10: 0.11
+    11: 0.09
+    12: 0.07
+    13: 0.07
+    14: 0.08
+    15: 0.08
+    16: 0.07
+    17: 0.04
+    18: 0.03
+  # Intentos de entrega entre 08:00 y 19:59
+  intento_hora_inicio: 8
+  intento_hora_fin: 20
+  horas_pico_trafico: [7, 8, 12, 13, 17, 18]   # más probabilidad de retraso (señal oculta)
+
+# -----------------------------------------------------------------------------
+# Dimensiones
+# -----------------------------------------------------------------------------
+zonas:
+  # Reparto por ciudad según seeds/ciudades.csv (peso_operacion)
+  tip_zona:
+    Residencial: 0.50
+    Comercial: 0.25
+    Mixta: 0.15
+    Industrial: 0.10
+  nivel_trafico: { min: 1.0, max: 5.0 }
+  distancia_bodega_km: { distribucion: lognormal, media_log: 2.2, sigma_log: 0.5, min: 1.0, max: 60.0 }
+  dispersion_centroide_grados: 0.06   # radio alrededor del centro de la ciudad
+
+remitentes:
+  # Segmento real; la variante escrita en la fuente sale de seeds/segmentos_cliente.csv
+  segmento:
+    Ecommerce: 0.45
+    Retail: 0.25
+    Farmaceutico: 0.15
+    Telecomunicaciones: 0.10
+    Otro: 0.05
+  sla_entrega_horas:
+    12: 0.20
+    24: 0.55
+    48: 0.25
+  penalidad_porc: { min: 2.0, max: 8.0 }
+  proporcion_activos: 0.95
+  # Participación en el volumen de envíos: pocos remitentes concentran la mayoría
+  concentracion_envios: { distribucion: pareto, alfa: 1.2 }
+
+conductores:
+  # Categoría real; la variante escrita en la fuente sale de seeds/tipos_vehiculo.csv
+  tip_vehiculo:
+    Moto: 0.55
+    Van: 0.20
+    Bicicleta: 0.15
+    Camion: 0.10
+  tip_doc:
+    CC: 0.85
+    CE: 0.07
+    PPT: 0.06
+    PA: 0.02
+  calific_promedio_acum: { distribucion: normal, media: 4.2, desviacion: 0.4, min: 1.0, max: 5.0 }
+  proporcion_activos: 0.92
+  fec_ingreso_desde: 2016-03-01
+
+# -----------------------------------------------------------------------------
+# Envíos (TMS_ENVIOS)
+# -----------------------------------------------------------------------------
+envios:
+  tip_paquete:
+    Sobre: 0.25
+    Pequeño: 0.35
+    Mediano: 0.25
+    Grande: 0.12
+    Refrigerado: 0.03
+  peso_kg:                     # lognormal por tipo de paquete
+    Sobre:       { media_log: -1.6, sigma_log: 0.4 }
+    Pequeño:     { media_log: 0.0,  sigma_log: 0.5 }
+    Mediano:     { media_log: 1.4,  sigma_log: 0.4 }
+    Grande:      { media_log: 2.5,  sigma_log: 0.5 }
+    Refrigerado: { media_log: 1.0,  sigma_log: 0.4 }
+  vr_declarado_cop:            # lognormal por segmento del remitente
+    Ecommerce:          { media_log: 11.6, sigma_log: 0.9 }   # mediana ≈ 110 000 COP
+    Retail:             { media_log: 11.8, sigma_log: 0.8 }
+    Farmaceutico:       { media_log: 12.6, sigma_log: 0.7 }   # valores más altos
+    Telecomunicaciones: { media_log: 13.2, sigma_log: 0.6 }   # equipos
+    Otro:               { media_log: 11.5, sigma_log: 0.9 }
+  # Resultado de los intentos: 0.22 × (1 − 0.35) ≈ 14.3 % de envíos no entregados
+  prob_fallo_intento1: 0.22
+  prob_exito_intento2: 0.35
+  horas_hasta_intento2: { min: 20, max: 30 }   # el segundo intento es al día siguiente
+  # Envíos recibidos en las últimas horas de la ventana que siguen en ruta
+  horas_en_transito: 36
+  estado_final:
+    entregado: Entregado
+    devuelto: Devuelto al remitente
+    en_transito: En tránsito
+  # Proporción de devoluciones que registran una novedad DEV_REM (R10)
+  prob_novedad_devolucion: 0.80
+
+# -----------------------------------------------------------------------------
+# Rutas (GPS_RUTAS) — una por conductor y día trabajado (S-07)
+# -----------------------------------------------------------------------------
+rutas:
+  hra_inicio: { media_horas: 7.5, desviacion_horas: 0.5 }
+  duracion_horas: { media: 9.0, desviacion: 1.2, min: 4.0, max: 12.0 }
+  km_por_parada:               # por categoría de vehículo
+    Moto: 2.2
+    Bicicleta: 1.2
+    Van: 3.0
+    Camion: 4.5
+  consumo_litros_por_km:
+    Moto: 0.03
+    Bicicleta: 0.0
+    Van: 0.11
+    Camion: 0.25
+  desviacion_ruta: { media_porc: 6.0, desviacion_porc: 4.0, min_porc: 0.0 }
+  paradas_extra_no_planeadas: { media: 0.5 }
+
+# -----------------------------------------------------------------------------
+# Calificaciones (CAL_DESTINATARIOS) — 15 % de los envíos entregados (S-09)
+# -----------------------------------------------------------------------------
+calificaciones:
+  puntaje_1_5:                 # sesgo hacia los extremos
+    1: 0.12
+    2: 0.06
+    3: 0.12
+    4: 0.25
+    5: 0.45
+  canal:
+    App: 0.40
+    WhatsApp: 0.25
+    SMS: 0.15
+    Web: 0.15
+    Llamada: 0.05
+  horas_despues_entrega: { min: 1, max: 72 }
+
+# -----------------------------------------------------------------------------
+# Novedades (DIR_NOVEDADES) — tipos y pesos en seeds/tipos_novedad.csv
+# -----------------------------------------------------------------------------
+novedades:
+  agentes_servicio: 120        # empleados que registran novedades
+  horas_despues_recepcion: { min: 1, max: 48 }
+
+# -----------------------------------------------------------------------------
+# Señales ocultas: patrones que el análisis de Gold debe poder encontrar
+# -----------------------------------------------------------------------------
+senales:
+  conductores_sospechosos:     # exceso de "destinatario ausente" en ciertas franjas (incentivo perverso)
+    proporcion: 0.05
+    multiplicador_fallo: 2.5
+    franjas_horas: [17, 18, 19]
+  zonas_dificiles:             # índice alto → más "zona de difícil acceso" y más retrasos
+    nivel_trafico_min: 4.0
+    multiplicador_zona_dificil: 2.0
+  retraso_horas_pico: { multiplicador: 1.5 }
+  calificacion_vs_desempeno: { correlacion: 0.4 }
+
+# -----------------------------------------------------------------------------
+# Nulos controlados (~5 %) en campos no críticos
+# -----------------------------------------------------------------------------
+nulos:
+  proporcion: 0.05
+  columnas:
+    GEO_ZONAS: [barrio_referencia]
+    OPE_CONDUCTORES: [calific_promedio_acum]
+    TMS_ENVIOS: [peso_kg]
+    GPS_RUTAS: [consumo_combustible]
+    CAL_DESTINATARIOS: [comentario_texto, canal_calificacion]
+    DIR_NOVEDADES: [desc_novedad]
+
+# -----------------------------------------------------------------------------
+# Anomalías intencionales (mínimo exigido: 3; se inyectan 11)
+# Proporción sobre las filas de la tabla indicada.
+# -----------------------------------------------------------------------------
+anomalias:
+  A1_duplicados_exactos:        { tabla: TMS_ENVIOS, proporcion: 0.005 }
+  A2_reproceso_mismo_id:        { tabla: TMS_ENVIOS, proporcion: 0.001 }
+  A3_entrega_antes_recepcion:   { tabla: TMS_ENVIOS, proporcion: 0.002 }
+  A4_fechas_fuera_rango:        { tablas: [TMS_ENVIOS, GPS_RUTAS], proporcion: 0.001 }
+  A5_ids_huerfanos:
+    TMS_ENVIOS: 0.001           # cond_id o id_zona_destino inexistente
+    CAL_DESTINATARIOS: 0.002    # id_envio inexistente
+    DIR_NOVEDADES: 0.002
+  A6_motivo_fallo_sucio:        { tabla: TMS_ENVIOS, proporcion_sobre_fallidos: 0.02, proporcion_fuera_catalogo: 0.25 }
+  A7_sla_como_texto:            { tabla: CLI_REMITENTES, proporcion: 0.10, formatos: ["{h}h", "{h} horas", "{h} hrs"] }
+  A8_puntaje_fuera_rango:       { tabla: CAL_DESTINATARIOS, proporcion: 0.005, valores: [0, 6, 99] }
+  A9_ruta_inconsistente:        { tabla: GPS_RUTAS, proporcion: 0.003 }
+  A10_estado_incoherente:       { tabla: TMS_ENVIOS, proporcion: 0.002 }
+  A11_pii_en_comentarios:       { tabla: CAL_DESTINATARIOS, proporcion: 0.03 }
+
+# -----------------------------------------------------------------------------
+# Salida: al menos dos formatos para simular ingesta heterogénea
+# -----------------------------------------------------------------------------
+salida:
+  directorio: output
+  formatos:
+    GEO_ZONAS: csv
+    CLI_REMITENTES: csv
+    OPE_CONDUCTORES: csv
+    TMS_ENVIOS: csv
+    GPS_RUTAS: parquet          # telemetría numérica
+    CAL_DESTINATARIOS: jsonl    # texto libre
+    DIR_NOVEDADES: jsonl        # texto libre
+  csv: { separador: ",", codificacion: utf-8 }

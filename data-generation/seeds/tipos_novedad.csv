@@ -1,0 +1,8 @@
+tip_novedad,descripcion,es_devolucion,requiere_accion,peso
+REPROG,Reprogramación solicitada por el destinatario,0,1,0.27
+DIR_ACT,Actualización de dirección,0,1,0.20
+CONT_FALL,Contacto fallido con el destinatario,0,0,0.22
+PAQ_DAN,Paquete dañado,0,1,0.08
+RECL,Reclamo del remitente o destinatario,0,1,0.14
+RETEN,Retención en bodega,0,0,0.09
+DEV_REM,Devolución al remitente,1,0,0.00

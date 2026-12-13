@@ -1,0 +1,11 @@
+id_ciudad,nombre_ciudad,departamento,latitud,longitud,peso_operacion
+1,Bogotá,Bogotá D.C.,4.711000,-74.072100,0.32
+2,Medellín,Antioquia,6.244200,-75.581200,0.17
+3,Cali,Valle del Cauca,3.451600,-76.532000,0.14
+4,Barranquilla,Atlántico,10.968500,-74.781300,0.09
+5,Cartagena,Bolívar,10.391000,-75.479400,0.07
+6,Bucaramanga,Santander,7.119300,-73.122700,0.06
+7,Cúcuta,Norte de Santander,7.893900,-72.507800,0.05
+8,Pereira,Risaralda,4.813300,-75.696100,0.04
+9,Manizales,Caldas,5.070300,-75.513800,0.03
+10,Santa Marta,Magdalena,11.240800,-74.199000,0.03
