@@ -47,7 +47,10 @@ estacionalidad:
 # -----------------------------------------------------------------------------
 horarios:
   corte_sla: "10:00"         # antes: entrega el mismo día; después: siguiente día hábil (R1)
-  hora_fin_entrega_programada: "20:00"
+  dias_habiles: "Mon Tue Wed Thu Fri Sat"   # lunes a sábado, sin festivos de Colombia
+  # Hora comprometida de entrega (fec_entrega_programada)
+  ventana_programada_mismo_dia: { min: 12, max: 20, horas_minimas_desde_recepcion: 3 }
+  ventana_programada_dia_siguiente: { min: 10, max: 20 }
   # Peso relativo de recepción de pedidos por hora (07:00 a 18:00); pico antes de las 10:00
   recepcion_por_hora:
     7: 0.08
@@ -65,7 +68,7 @@ horarios:
   # Intentos de entrega entre 08:00 y 19:59
   intento_hora_inicio: 8
   intento_hora_fin: 20
-  horas_pico_trafico: [7, 8, 12, 13, 17, 18]   # más probabilidad de retraso (señal oculta)
+  horas_pico_trafico: [7, 8, 12, 13, 17, 18]   # más variabilidad en el retraso (señal oculta)
 
 # -----------------------------------------------------------------------------
 # Dimensiones
@@ -140,21 +143,31 @@ envios:
   prob_fallo_intento1: 0.22
   prob_exito_intento2: 0.35
   horas_hasta_intento2: { min: 20, max: 30 }   # el segundo intento es al día siguiente
-  # Envíos recibidos en las últimas horas de la ventana que siguen en ruta
-  horas_en_transito: 36
+  # Hora del primer intento = hora programada + desfase normal (horas); a veces se corre uno o más días
+  retraso:
+    media_horas: -1.5
+    desviacion_horas: 2.0
+    prob_dia_extra: 0.04
+    factor_temporada_pico: 1.5     # más días extra en noviembre y diciembre
+  # Los eventos posteriores al fin de la ventana no ocurren: esos envíos quedan "En tránsito"
   estado_final:
     entregado: Entregado
     devuelto: Devuelto al remitente
     en_transito: En tránsito
-  # Proporción de devoluciones que registran una novedad DEV_REM (R10)
-  prob_novedad_devolucion: 0.80
+  # Proporción de devoluciones que registran una novedad DEV_REM (R10).
+  # 0.30 × ≈ 286 000 devoluciones ≈ 86 000 novedades, dentro de las 150 000 de la tabla
+  prob_novedad_devolucion: 0.30
 
 # -----------------------------------------------------------------------------
 # Rutas (GPS_RUTAS) — una por conductor y día trabajado (S-07)
 # -----------------------------------------------------------------------------
 rutas:
-  hra_inicio: { media_horas: 7.5, desviacion_horas: 0.5 }
-  duracion_horas: { media: 9.0, desviacion: 1.2, min: 4.0, max: 12.0 }
+  # Ajuste de cantidad de rutas por día y ciudad: rutas ∝ envíos^exponente.
+  # Con exponente < 1, en temporada alta hay más rutas y también más envíos por ruta.
+  exponente_rutas: 0.7
+  # hra_inicio y hra_fin se derivan de los intentos reales de la ruta, con un margen
+  margen_inicio_min: { min: 20, max: 60 }
+  margen_fin_min: { min: 10, max: 40 }
   km_por_parada:               # por categoría de vehículo
     Moto: 2.2
     Bicicleta: 1.2
@@ -203,8 +216,9 @@ senales:
     franjas_horas: [17, 18, 19]
   zonas_dificiles:             # índice alto → más "zona de difícil acceso" y más retrasos
     nivel_trafico_min: 4.0
-    multiplicador_zona_dificil: 2.0
-  retraso_horas_pico: { multiplicador: 1.5 }
+    multiplicador_zona_dificil: 2.0   # peso de la causa ZONA_DIF y probabilidad de retraso de un día
+    horas_retraso_extra: 1.0
+  retraso_horas_pico: { multiplicador: 1.5 }   # sobre la desviación del retraso
   calificacion_vs_desempeno: { correlacion: 0.4 }
 
 # -----------------------------------------------------------------------------

@@ -16,6 +16,12 @@ Autor: Joahan Hernández Granados
 - 2026-12-13: `data-generation/config.yaml` con semilla, fechas, volúmenes, distribuciones, nulos, anomalías y formatos de salida.
 - 2026-12-13: Catálogos de referencia en `data-generation/seeds/` (ciudades, motivos de fallo, tipos de vehículo, segmentos de cliente y tipos de novedad).
 - 2026-12-13: Dependencia `holidays` para calcular el siguiente día hábil con festivos de Colombia.
+- 2026-12-13: Generador `data-generation/generate.py`: 7 tablas con semilla fija, estacionalidad, señales ocultas, nulos controlados, 11 anomalías (A1 a A11), salida en CSV, JSON Lines y Parquet, y manifiesto de anomalías.
+- 2026-12-13: Pruebas `tests/test_generate.py` (reproducibilidad, formatos, volúmenes, integridad referencial, nulos, anomalías y tasa de fallo).
+
+### Changed
+
+- 2026-12-13: `config.yaml`: ventana de hora programada, desfase del primer intento, días hábiles, horas de ruta derivadas de los intentos y `prob_novedad_devolucion` de 0,80 a 0,30 para que las devoluciones quepan en las 150 000 novedades.
 
 ## [0.1.0] - 2026-12-13
 

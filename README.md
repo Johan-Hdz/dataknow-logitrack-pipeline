@@ -109,7 +109,14 @@ Copy-Item .env.example .env
 
 `.env` solo contiene nombres de servidor y base de datos; la conexión usa autenticación de Windows y no requiere contraseña.
 
-Las instrucciones para generar los datos, crear la base y cargarla se agregan en esta sección al cerrar la Fase 1.
+Generar los datos sintéticos (≈ 35 s, semilla fija; detalle en [`data-generation/README.md`](data-generation/README.md)):
+
+```powershell
+python data-generation/generate.py
+pytest
+```
+
+Las instrucciones para crear la base y cargar los datos se agregan en esta sección al cerrar la Fase 1.
 
 ## 7. Supuestos principales
 
