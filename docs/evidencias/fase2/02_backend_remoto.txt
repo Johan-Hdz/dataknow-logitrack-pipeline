@@ -1,0 +1,18 @@
+Backend remoto de Terraform — 2026-12-13 17:00
+
+
+GrupoRecursos      : rg-dataknow-bootstrap
+Cuenta             : sttfdataknow3911
+Region             : centralus
+Sku                : Standard_LRS
+TlsMinimo          : TLS1_2
+SoloHttps          : True
+AccesoPublicoBlobs : False
+LlavesCompartidas  : False
+Versionado         : True
+BorradoSuaveBlobs  : 7 días
+BorradoSuaveConten : 7 días
+Contenedor         : tfstate
+Bloqueo            : CanNotDelete
+RolUsuario         : Storage Blob Data Contributor
+ClavesDeEstado     : dataknow-logitrack/dev.tfstate, dataknow-logitrack/prod.tfstate
