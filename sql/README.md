@@ -1,8 +1,21 @@
 # sql
 
-DDL en T-SQL de la base fuente `logitrack_source`.
+DDL en T-SQL de la base fuente `logitrack_source`. El detalle de cada columna y las decisiones de diseño están en [`docs/diccionario_fuente.md`](../docs/diccionario_fuente.md).
 
-- Se ejecuta en SQL Server Express (Fase 1) y se reutiliza en Azure SQL Database (Fase 2).
-- Las dimensiones declaran llave primaria; los hechos no declaran llaves foráneas (supuesto S-02), para que los huérfanos inyectados se detecten en Silver.
+| Script | Qué hace | Dónde se ejecuta |
+| --- | --- | --- |
+| `01_create_database.sql` | Crea la base `logitrack_source` en modelo de recuperación SIMPLE | Solo local (SQL Server Express); en Azure la crea Terraform |
+| `02_create_tables.sql` | Elimina y vuelve a crear las 7 tablas fuente con sus índices | Local y Azure SQL Database |
 
-Estado: en construcción (Sprint 2).
+## Ejecución local
+
+Desde la raíz del repositorio, con autenticación de Windows (`-E`) y confiando en el certificado local (`-C`):
+
+```powershell
+sqlcmd -S localhost -E -C -i sql\01_create_database.sql
+sqlcmd -S localhost -E -C -d logitrack_source -i sql\02_create_tables.sql
+```
+
+Alternativa: abrir cada script en SSMS y ejecutarlo; el segundo con `logitrack_source` seleccionada como base activa.
+
+El resultado esperado del segundo script es la lista de las 7 tablas con 0 filas.

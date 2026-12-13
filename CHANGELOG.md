@@ -6,6 +6,13 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Unreleased]
 
+Autor: Joahan Hernández Granados
+
+### Added
+
+- 2026-12-13: DDL de la base fuente `logitrack_source` (`sql/01_create_database.sql` y `sql/02_create_tables.sql`) con las 7 tablas del Escenario D y la columna técnica `fec_modificacion`.
+- 2026-12-13: Diccionario de datos de la fuente en `docs/diccionario_fuente.md`.
+
 ## [0.1.0] - 2026-12-13
 
 Autor: Joahan Hernández Granados

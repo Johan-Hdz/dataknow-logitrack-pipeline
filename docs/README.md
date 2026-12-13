@@ -2,6 +2,7 @@
 
 | Contenido | Fase |
 | --- | --- |
+| [Diccionario de datos de la fuente](diccionario_fuente.md) | 1 |
 | Diagrama entidad-relación de las 7 tablas fuente | 1 |
 | Evidencia de carga (`SELECT COUNT(*)` por tabla) | 1 |
 | Reglas de negocio (R1 a R13) y anomalías intencionales (A1 a A11) | 1 |
