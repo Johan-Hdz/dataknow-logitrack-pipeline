@@ -4,47 +4,25 @@ Se ejecutan sobre una muestra al 1 % de las tablas de hechos para que tarden seg
 """
 
 import hashlib
-import importlib.util
 import json
 from pathlib import Path
 
 import pandas as pd
 import pytest
-
-RAIZ = Path(__file__).resolve().parents[1]
-DIR_GEN = RAIZ / "data-generation"
-
-spec = importlib.util.spec_from_file_location("generate", DIR_GEN / "generate.py")
-generate = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(generate)
-
-ESCALA = 0.01
-
-
-def ejecutar(destino: Path) -> dict:
-    cfg = generate.cargar_config(DIR_GEN / "config.yaml")
-    seeds = generate.cargar_seeds(DIR_GEN / "seeds")
-    return generate.Generador(cfg, seeds, escala=ESCALA).ejecutar(destino)
+from conftest import DIR_GEN, ESCALA, generar, generate
 
 
 @pytest.fixture(scope="module")
-def salida(tmp_path_factory) -> Path:
-    destino = tmp_path_factory.mktemp("salida")
-    ejecutar(destino)
-    return destino
-
-
-@pytest.fixture(scope="module")
-def datos(salida) -> dict:
+def datos(muestra) -> dict:
     return {
-        "manifiesto": json.loads((salida / "_manifiesto.json").read_text(encoding="utf-8")),
-        "GEO_ZONAS": pd.read_csv(salida / "GEO_ZONAS.csv"),
-        "CLI_REMITENTES": pd.read_csv(salida / "CLI_REMITENTES.csv"),
-        "OPE_CONDUCTORES": pd.read_csv(salida / "OPE_CONDUCTORES.csv"),
-        "TMS_ENVIOS": pd.read_csv(salida / "TMS_ENVIOS.csv", dtype=str),
-        "GPS_RUTAS": pd.read_parquet(salida / "GPS_RUTAS.parquet"),
-        "CAL_DESTINATARIOS": pd.read_json(salida / "CAL_DESTINATARIOS.jsonl", lines=True),
-        "DIR_NOVEDADES": pd.read_json(salida / "DIR_NOVEDADES.jsonl", lines=True),
+        "manifiesto": json.loads((muestra / "_manifiesto.json").read_text(encoding="utf-8")),
+        "GEO_ZONAS": pd.read_csv(muestra / "GEO_ZONAS.csv"),
+        "CLI_REMITENTES": pd.read_csv(muestra / "CLI_REMITENTES.csv"),
+        "OPE_CONDUCTORES": pd.read_csv(muestra / "OPE_CONDUCTORES.csv"),
+        "TMS_ENVIOS": pd.read_csv(muestra / "TMS_ENVIOS.csv", dtype=str),
+        "GPS_RUTAS": pd.read_parquet(muestra / "GPS_RUTAS.parquet"),
+        "CAL_DESTINATARIOS": pd.read_json(muestra / "CAL_DESTINATARIOS.jsonl", lines=True),
+        "DIR_NOVEDADES": pd.read_json(muestra / "DIR_NOVEDADES.jsonl", lines=True),
     }
 
 
@@ -75,9 +53,9 @@ def test_config_proporciones_suman_uno():
         assert sum(bloque.values()) == pytest.approx(1.0)
 
 
-def test_reproducible_con_la_misma_semilla(salida, tmp_path):
-    ejecutar(tmp_path)
-    assert huella(tmp_path) == huella(salida)
+def test_reproducible_con_la_misma_semilla(muestra, tmp_path):
+    generar(tmp_path)
+    assert huella(tmp_path) == huella(muestra)
 
 
 def test_al_menos_dos_formatos(datos):

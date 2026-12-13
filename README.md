@@ -116,7 +116,13 @@ python data-generation/generate.py
 pytest
 ```
 
-Las instrucciones para crear la base y cargar los datos se agregan en esta sección al cerrar la Fase 1.
+Crear la base fuente y cargar los datos (SQL Server Express local; detalle en [`sql/README.md`](sql/README.md) y [`data-generation/README.md`](data-generation/README.md)):
+
+```powershell
+sqlcmd -S localhost -E -C -i sql\01_create_database.sql
+sqlcmd -S localhost -E -C -d logitrack_source -i sql\02_create_tables.sql
+python data-generation/load.py
+```
 
 ## 7. Supuestos principales
 

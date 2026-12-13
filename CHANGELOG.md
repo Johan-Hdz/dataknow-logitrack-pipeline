@@ -18,6 +18,8 @@ Autor: Joahan Hernández Granados
 - 2026-12-13: Dependencia `holidays` para calcular el siguiente día hábil con festivos de Colombia.
 - 2026-12-13: Generador `data-generation/generate.py`: 7 tablas con semilla fija, estacionalidad, señales ocultas, nulos controlados, 11 anomalías (A1 a A11), salida en CSV, JSON Lines y Parquet, y manifiesto de anomalías.
 - 2026-12-13: Pruebas `tests/test_generate.py` (reproducibilidad, formatos, volúmenes, integridad referencial, nulos, anomalías y tasa de fallo).
+- 2026-12-13: Script de carga `data-generation/load.py`: lee CSV, JSON Lines y Parquet por lotes, toma el esquema de `INFORMATION_SCHEMA`, valida tipos y longitudes, y carga con `fast_executemany` en una transacción por tabla (idempotente).
+- 2026-12-13: Pruebas `tests/test_load.py` que validan sin SQL Server que cada archivo cabe en el DDL; fixtures compartidas en `tests/conftest.py`.
 
 ### Changed
 
