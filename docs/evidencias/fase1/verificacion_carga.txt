@@ -1,0 +1,24 @@
+tabla|filas|minimo_exigido|estado
+-----|-----|--------------|------
+GEO_ZONAS|300|300|CUMPLE
+CLI_REMITENTES|200|200|CUMPLE
+OPE_CONDUCTORES|500|500|CUMPLE
+TMS_ENVIOS|2012000|2000000|CUMPLE
+GPS_RUTAS|100000|100000|CUMPLE
+CAL_DESTINATARIOS|300000|300000|CUMPLE
+DIR_NOVEDADES|150000|150000|CUMPLE
+TOTAL|2563000|2551000|CUMPLE
+primera_recepcion|ultima_recepcion|meses_en_ventana|fuera_de_ventana_A4
+-----------------|----------------|----------------|-------------------
+2015-12-04|2028-11-29|12|2000
+anomalia|filas
+--------|-----
+A1 duplicados exactos en TMS_ENVIOS|10000
+A1 + A2 id_envio repetido|12000
+A3 entrega antes de la recepción|4000
+A5 conductor inexistente en TMS_ENVIOS|1000
+A5 envío inexistente en CAL_DESTINATARIOS|600
+A7 SLA con texto no numérico|20
+A8 puntaje fuera de 1 a 5|1500
+A9 ruta con fin antes del inicio o km = 0|300
+A10 Entregado sin fecha de entrega|2000

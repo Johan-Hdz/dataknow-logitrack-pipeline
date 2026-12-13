@@ -6,6 +6,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-13 — Fase 1 completa
+
 Autor: Joahan Hernández Granados
 
 ### Added
@@ -20,6 +22,8 @@ Autor: Joahan Hernández Granados
 - 2026-12-13: Pruebas `tests/test_generate.py` (reproducibilidad, formatos, volúmenes, integridad referencial, nulos, anomalías y tasa de fallo).
 - 2026-12-13: Script de carga `data-generation/load.py`: lee CSV, JSON Lines y Parquet por lotes, toma el esquema de `INFORMATION_SCHEMA`, valida tipos y longitudes, y carga con `fast_executemany` en una transacción por tabla (idempotente).
 - 2026-12-13: Pruebas `tests/test_load.py` que validan sin SQL Server que cada archivo cabe en el DDL; fixtures compartidas en `tests/conftest.py`.
+- 2026-12-13: `sql/03_verify_load.sql`: conteo por tabla contra el mínimo, cobertura temporal y anomalías presentes en la fuente.
+- 2026-12-13: Evidencias de la Fase 1 en `docs/evidencias/fase1/` (capturas y resultado en texto).
 
 ### Changed
 

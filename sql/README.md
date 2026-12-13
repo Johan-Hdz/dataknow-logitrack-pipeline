@@ -6,6 +6,7 @@ DDL en T-SQL de la base fuente `logitrack_source`. El detalle de cada columna y 
 | --- | --- | --- |
 | `01_create_database.sql` | Crea la base `logitrack_source` en modelo de recuperación SIMPLE | Solo local (SQL Server Express); en Azure la crea Terraform |
 | `02_create_tables.sql` | Elimina y vuelve a crear las 7 tablas fuente con sus índices | Local y Azure SQL Database |
+| `03_verify_load.sql` | Evidencia de la carga: `COUNT(*)` por tabla contra el mínimo, cobertura de 12 meses y anomalías presentes | Local y Azure SQL Database |
 
 ## Ejecución local
 

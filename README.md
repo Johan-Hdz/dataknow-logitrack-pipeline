@@ -34,7 +34,7 @@ La guía de cuentas recomienda East US o West Europe. La suscripción Azure for 
 
 | Fase | Entregable | Estado |
 | --- | --- | --- |
-| 1 | Generación de datos sintéticos y modelo relacional | En curso (Sprint 2) |
+| 1 | Generación de datos sintéticos y modelo relacional | Completa — [evidencias](docs/evidencias/fase1/README.md) |
 | 2 | Infraestructura como código | Pendiente |
 | 3 | Pipeline Medallion (Bronze, Silver, Gold) | Pendiente |
 | 4 | Orquestación | Pendiente |
