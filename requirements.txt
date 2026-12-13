@@ -1,0 +1,8 @@
+# Dependencias de ejecución (Fase 1: generación y carga)
+numpy>=2.3,<3
+pandas>=2.3,<3
+pyarrow>=21
+PyYAML>=6.0
+Faker>=37
+pyodbc>=5.2
+python-dotenv>=1.1

@@ -1,0 +1,11 @@
+# docs
+
+| Contenido | Fase |
+| --- | --- |
+| Diagrama entidad-relación de las 7 tablas fuente | 1 |
+| Evidencia de carga (`SELECT COUNT(*)` por tabla) | 1 |
+| Reglas de negocio (R1 a R13) y anomalías intencionales (A1 a A11) | 1 |
+| Evidencia de la política de regiones de Azure for Students | 2 |
+| Diagrama de arquitectura | 2 |
+| Catálogo de datos de Silver y Gold | 5 |
+| Linaje de campos calculados de Gold | 3 y 5 |

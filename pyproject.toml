@@ -1,0 +1,21 @@
+[project]
+name = "dataknow-logitrack-pipeline"
+version = "0.1.0"
+description = "Pipeline de datos end-to-end para LogiTrack S.A.S. (prueba técnica DataKnow)"
+requires-python = ">=3.11"
+authors = [{ name = "Joahan Hernández Granados" }]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+extend-exclude = [".venv", "data-generation/output"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "N"]
+
+[tool.ruff.format]
+quote-style = "double"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
