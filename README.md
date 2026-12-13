@@ -7,7 +7,7 @@ Prueba técnica para el perfil **Ingeniero de Datos** (DataKnow). Pipeline de da
 | Decisión | Elección |
 | --- | --- |
 | Sector | **Escenario D — Logística y cadena de suministro** (LogiTrack S.A.S., última milla en 10 ciudades de Colombia) |
-| Plataforma cloud | **Microsoft Azure** (suscripción Azure for Students), región `southcentralus` |
+| Plataforma cloud | **Microsoft Azure** (suscripción Azure for Students), región `centralus` |
 | IaC | **Terraform** con el proveedor `azurerm` y estado remoto en Azure Blob Storage |
 
 ### Por qué el escenario D
@@ -28,7 +28,9 @@ Prueba técnica para el perfil **Ingeniero de Datos** (DataKnow). Pipeline de da
 
 ### Desviación documentada: región
 
-La guía de cuentas recomienda East US o West Europe. La suscripción Azure for Students aplica la política *Allowed resource deployment regions* y solo permite `southcentralus`, `centralus`, `canadacentral`, `westus` y `westus3`; crear recursos en East US falla con `RequestDisallowedByAzure`. Se usa `southcentralus` (la permitida más cercana a México) y `centralus` como respaldo. La región es una variable parametrizada de Terraform.
+La guía de cuentas recomienda East US o West Europe. La suscripción Azure for Students aplica la política *Allowed resource deployment regions* y solo permite `southcentralus`, `centralus`, `canadacentral`, `westus` y `westus3`; crear recursos en East US falla con `RequestDisallowedByAzure`. La región es una variable parametrizada de Terraform.
+
+La primera elección fue `southcentralus`, la permitida más cercana a México. La verificación de la Fase 2 ([`01_verificacion_suscripcion.txt`](docs/evidencias/fase2/01_verificacion_suscripcion.txt)) mostró que ahí la suscripción solo puede usar VMs de 4 vCPU Burstable con procesador ARM (`Standard_B4ps_v2`), que Databricks no ofrece como tipo de nodo; los tamaños x86 tienen la restricción `NotAvailableForSubscription`. **Todos los recursos se despliegan en `centralus` (Central US)**, la región permitida con más tamaños de 4 vCPU con cuota (`Standard_D4ds_v4`, `Standard_D4s_v3`, `Standard_E4ds_v4`, entre otros). Todo va en una sola región para evitar costos de transferencia entre regiones.
 
 ## 2. Estado del proyecto
 
@@ -152,7 +154,7 @@ Las reglas de negocio adoptadas (R1 a R13) y las anomalías intencionales (A1 a 
 - Commits: [Conventional Commits](https://www.conventionalcommits.org/es/v1.0.0/) en español (`feat`, `fix`, `docs`, `chore`, `infra`, `test`).
 - Ramas: `main` estable y ramas cortas por tema (`feat/...`, `docs/...`).
 - CHANGELOG: formato [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/).
-- Recursos de Azure: `<tipo>-dataknow-<entorno>-scus` con entornos `dev` y `prod`; las cuentas de almacenamiento sin guiones (`stdataknowdevscus` + sufijo).
+- Recursos de Azure: `<tipo>-dataknow-<entorno>-cus` con entornos `dev` y `prod`; las cuentas de almacenamiento sin guiones (`stdataknowdevcus` + sufijo).
 
 ## 10. Autor
 
