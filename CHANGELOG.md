@@ -12,6 +12,7 @@ Autor: Joahan Hernández Granados
 
 - 2026-12-13: DDL de la base fuente `logitrack_source` (`sql/01_create_database.sql` y `sql/02_create_tables.sql`) con las 7 tablas del Escenario D y la columna técnica `fec_modificacion`.
 - 2026-12-13: Diccionario de datos de la fuente en `docs/diccionario_fuente.md`.
+- 2026-12-13: Diagrama entidad-relación de la base fuente en `docs/diagrama_er.md`, con fuente Mermaid (`docs/diagrama_er.mmd`) e imagen PNG.
 
 ## [0.1.0] - 2026-12-13
 

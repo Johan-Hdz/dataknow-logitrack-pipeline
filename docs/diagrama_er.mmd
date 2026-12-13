@@ -1,0 +1,106 @@
+erDiagram
+    CLI_REMITENTES ||--o{ TMS_ENVIOS : "id_remitente"
+    OPE_CONDUCTORES ||--o{ TMS_ENVIOS : "cond_id"
+    GEO_ZONAS ||--o{ TMS_ENVIOS : "id_zona_destino"
+    GEO_ZONAS ||--o{ OPE_CONDUCTORES : "cod_zona_asignada"
+    OPE_CONDUCTORES ||--o{ GPS_RUTAS : "cond_id"
+    TMS_ENVIOS ||--o| CAL_DESTINATARIOS : "id_envio"
+    TMS_ENVIOS ||--o{ DIR_NOVEDADES : "id_envio"
+    GPS_RUTAS }o..o{ TMS_ENVIOS : "cond_id + fecha (union logica)"
+
+    GEO_ZONAS {
+        INT id_zona PK
+        NVARCHAR nom_zona
+        SMALLINT id_ciudad "catalogo de ciudades"
+        NVARCHAR barrio_referencia "nulo no critico"
+        DECIMAL latitud_centroide
+        DECIMAL longitud_centroide
+        DECIMAL nivel_trafico_prom "escala 1 a 5"
+        NVARCHAR tip_zona
+        DECIMAL distancia_bodega_km
+        DATETIME2 fec_modificacion "marca de agua"
+    }
+
+    CLI_REMITENTES {
+        INT id_remitente PK
+        NVARCHAR razon_social
+        NVARCHAR tipo_cliente "texto libre"
+        NVARCHAR ciudad_principal
+        VARCHAR sla_entrega_horas "texto, A7"
+        DECIMAL penalidad_porc "2 a 8"
+        BIT activo
+        DATETIME2 fec_modificacion "marca de agua"
+    }
+
+    OPE_CONDUCTORES {
+        INT cond_id PK
+        NVARCHAR nomb_cond "PII"
+        NVARCHAR apell_cond "PII"
+        VARCHAR tip_doc
+        CHAR num_doc_hash "SHA-256"
+        DATE fec_ingreso
+        SMALLINT id_ciudad_base "catalogo de ciudades"
+        NVARCHAR tip_vehiculo "texto libre"
+        INT cod_zona_asignada FK
+        BIT activo
+        DECIMAL calific_promedio_acum "nulo no critico"
+        DATETIME2 fec_modificacion "marca de agua"
+    }
+
+    TMS_ENVIOS {
+        BIGINT id_envio "sin unicidad, A1 y A2"
+        INT id_remitente FK
+        INT cond_id FK
+        INT id_zona_destino FK
+        NVARCHAR tip_paquete
+        DECIMAL peso_kg "nulo no critico"
+        DATE fec_recepcion
+        TIME hra_recepcion
+        DATETIME2 fec_entrega_programada
+        DATE fec_intento1
+        TIME hra_intento1
+        NVARCHAR resultado_intento1
+        DATE fec_intento2
+        TIME hra_intento2
+        NVARCHAR resultado_intento2
+        DATETIME2 fec_entrega_real
+        NVARCHAR estado_final
+        VARCHAR motivo_fallo_cod "A6"
+        DECIMAL vr_declarado "COP"
+        DATETIME2 fec_modificacion "marca de agua"
+    }
+
+    GPS_RUTAS {
+        INT id_ruta PK
+        INT cond_id FK
+        DATE fec_ruta
+        TIME hra_inicio
+        TIME hra_fin "A9"
+        DECIMAL km_recorridos
+        SMALLINT num_paradas_plan
+        SMALLINT num_paradas_real
+        DECIMAL desviacion_ruta_km
+        DECIMAL consumo_combustible "nulo no critico"
+        DATETIME2 fec_modificacion "marca de agua"
+    }
+
+    CAL_DESTINATARIOS {
+        INT id_calificacion PK
+        BIGINT id_envio FK
+        DATETIME2 fec_calificacion
+        TINYINT puntaje_1_5 "A8"
+        NVARCHAR comentario_texto "posible PII, A11"
+        NVARCHAR canal_calificacion "nulo no critico"
+        DATETIME2 fec_modificacion "marca de agua"
+    }
+
+    DIR_NOVEDADES {
+        INT id_novedad PK
+        BIGINT id_envio FK
+        DATETIME2 fec_novedad
+        NVARCHAR tip_novedad
+        NVARCHAR desc_novedad "posible PII"
+        INT id_agente_registro "empleado"
+        BIT requiere_accion
+        DATETIME2 fec_modificacion "marca de agua"
+    }
