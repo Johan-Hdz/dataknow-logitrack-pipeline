@@ -1,0 +1,93 @@
+# Variables comunes. Cada paso de la Fase 2 agrega las de sus recursos.
+# Los valores por entorno van en envs/<entorno>.tfvars (ignorado por Git);
+# las plantillas versionadas son envs/<entorno>.tfvars.example.
+
+variable "entorno" {
+  description = "Entorno a desplegar. Cada uno tiene su archivo de variables y su propio estado."
+  type        = string
+
+  validation {
+    condition     = contains(["dev", "prod"], var.entorno)
+    error_message = "El entorno debe ser dev o prod."
+  }
+}
+
+variable "region" {
+  description = "Región de Azure. La política de la suscripción Azure for Students solo permite estas cinco."
+  type        = string
+  default     = "centralus"
+
+  validation {
+    condition     = contains(["centralus", "southcentralus", "westus3", "westus", "canadacentral"], var.region)
+    error_message = "Región no permitida por la política de la suscripción."
+  }
+}
+
+variable "proyecto" {
+  description = "Nombre corto del proyecto; forma parte del nombre de todos los recursos."
+  type        = string
+  default     = "dataknow"
+
+  validation {
+    condition     = can(regex("^[a-z0-9]{3,10}$", var.proyecto))
+    error_message = "Entre 3 y 10 letras minúsculas o números, sin guiones (se usa en nombres de Storage)."
+  }
+}
+
+variable "etiquetas_adicionales" {
+  description = "Etiquetas que se suman a las comunes en todos los recursos."
+  type        = map(string)
+  default     = {}
+}
+
+# --- Paso 2.4: base y monitoreo ---
+
+variable "correo_alertas" {
+  description = "Correo que reciben el Action Group (fallos del pipeline) y las alertas del presupuesto."
+  type        = string
+
+  validation {
+    condition     = can(regex("^[^@\\s]+@[^@\\s]+\\.[a-z]{2,}$", var.correo_alertas))
+    error_message = "Debe ser un correo válido."
+  }
+}
+
+variable "log_retencion_dias" {
+  description = "Días que Log Analytics conserva los registros. 30 es el mínimo y no tiene costo de retención."
+  type        = number
+  default     = 30
+
+  validation {
+    condition     = var.log_retencion_dias >= 30 && var.log_retencion_dias <= 730
+    error_message = "Entre 30 y 730 días."
+  }
+}
+
+variable "log_cuota_diaria_gb" {
+  description = "Límite diario de ingesta de Log Analytics en GB; -1 sin límite. Protege el crédito si un recurso genera registros de más."
+  type        = number
+  default     = 0.5
+}
+
+variable "gestionar_presupuesto_suscripcion" {
+  description = "Si este entorno crea el presupuesto de la suscripción. Solo un estado debe administrarlo (dev), porque el presupuesto es de toda la suscripción."
+  type        = bool
+  default     = false
+}
+
+variable "presupuesto_mensual_usd" {
+  description = "Monto mensual del presupuesto de la suscripción en USD (la guía recomienda 10)."
+  type        = number
+  default     = 10
+}
+
+variable "presupuesto_fecha_inicio" {
+  description = "Inicio del presupuesto: primer día de un mes, en formato AAAA-MM-01T00:00:00Z."
+  type        = string
+  default     = "2026-12-01T00:00:00Z"
+
+  validation {
+    condition     = can(regex("^\\d{4}-\\d{2}-01T00:00:00Z$", var.presupuesto_fecha_inicio))
+    error_message = "Debe ser el primer día de un mes: AAAA-MM-01T00:00:00Z."
+  }
+}

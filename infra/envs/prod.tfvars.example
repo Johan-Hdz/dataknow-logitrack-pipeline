@@ -1,0 +1,16 @@
+# Copiar a envs/prod.tfvars (ignorado por Git) y completar. No poner secretos aquí:
+# los secretos viven en Key Vault y la autenticación es con Entra ID.
+
+entorno = "prod"
+region  = "centralus"
+
+etiquetas_adicionales = {
+  responsable = "Joahan Hernández Granados"
+}
+
+# Paso 2.4: base y monitoreo
+correo_alertas                    = "tu-correo@ejemplo.com"
+log_retencion_dias                = 30
+log_cuota_diaria_gb               = -1
+gestionar_presupuesto_suscripcion = false
+presupuesto_mensual_usd           = 10
