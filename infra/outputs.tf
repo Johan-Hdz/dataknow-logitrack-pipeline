@@ -29,3 +29,28 @@ output "action_group_id" {
   description = "Id del Action Group que reciben las reglas de alerta."
   value       = azurerm_monitor_action_group.principal.id
 }
+
+output "datalake_nombre" {
+  description = "Cuenta ADLS Gen2 del Data Lake."
+  value       = azurerm_storage_account.datalake.name
+}
+
+output "datalake_dfs_endpoint" {
+  description = "Endpoint DFS para rutas abfss://<contenedor>@<cuenta>.dfs.core.windows.net/."
+  value       = azurerm_storage_account.datalake.primary_dfs_endpoint
+}
+
+output "datalake_contenedores" {
+  description = "Contenedores creados (capas Medallion y operación)."
+  value       = [for c in azurerm_storage_container.capas : c.name]
+}
+
+output "key_vault_nombre" {
+  description = "Nombre del Key Vault."
+  value       = azurerm_key_vault.principal.name
+}
+
+output "key_vault_uri" {
+  description = "URI del Key Vault para leer secretos desde el pipeline."
+  value       = azurerm_key_vault.principal.vault_uri
+}

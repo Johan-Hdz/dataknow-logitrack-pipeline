@@ -91,3 +91,41 @@ variable "presupuesto_fecha_inicio" {
     error_message = "Debe ser el primer día de un mes: AAAA-MM-01T00:00:00Z."
   }
 }
+
+# --- Paso 2.5: Data Lake ---
+
+variable "datalake_replicacion" {
+  description = "Replicación de la cuenta del Data Lake: LRS en dev (más barata), ZRS o GRS en producción real."
+  type        = string
+  default     = "LRS"
+
+  validation {
+    condition     = contains(["LRS", "ZRS", "GRS", "RAGRS"], var.datalake_replicacion)
+    error_message = "Valores válidos: LRS, ZRS, GRS o RAGRS."
+  }
+}
+
+variable "datalake_contenedores" {
+  description = "Contenedores del Data Lake: una capa Medallion por contenedor más uno para la operación del pipeline."
+  type        = list(string)
+  default     = ["bronze", "silver", "gold", "operaciones"]
+}
+
+variable "borrado_suave_dias" {
+  description = "Días que se conservan blobs, contenedores y secretos borrados antes de eliminarlos definitivamente."
+  type        = number
+  default     = 7
+
+  validation {
+    condition     = var.borrado_suave_dias >= 7 && var.borrado_suave_dias <= 90
+    error_message = "Entre 7 y 90 días (mínimo y máximo de Key Vault)."
+  }
+}
+
+# --- Paso 2.6: Key Vault ---
+
+variable "kv_proteccion_purga" {
+  description = "Protección contra purga del Key Vault. Irreversible: en prod va activa; en dev se deja apagada para poder recrear el entorno."
+  type        = bool
+  default     = false
+}

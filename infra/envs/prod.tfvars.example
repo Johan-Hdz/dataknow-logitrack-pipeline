@@ -14,3 +14,8 @@ log_retencion_dias                = 30
 log_cuota_diaria_gb               = -1
 gestionar_presupuesto_suscripcion = false
 presupuesto_mensual_usd           = 10
+
+# Pasos 2.5 y 2.6: Data Lake y Key Vault
+datalake_replicacion = "LRS"
+borrado_suave_dias   = 7
+kv_proteccion_purga  = true
