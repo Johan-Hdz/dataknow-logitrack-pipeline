@@ -12,7 +12,7 @@
    - Sin llaves foráneas ni CHECK (supuesto S-02): la fuente es un sistema
      legado sin validación; los huérfanos (A5) y valores fuera de rango (A8)
      deben poder existir aquí para que Silver los detecte.
-   - Fechas con hora como DATETIME2(0) (regla R1). Las columnas fec_*/hra_*
+   - Fechas con hora como DATETIME2(0) (regla R1). Las columnas fec_* y hra_*
      separadas del enunciado se conservan como DATE + TIME(0).
    - Montos en COP (supuesto S-10). Texto con acentos en NVARCHAR.
 

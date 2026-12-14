@@ -20,3 +20,14 @@ sqlcmd -S localhost -E -C -d logitrack_source -i sql\02_create_tables.sql
 Alternativa: abrir cada script en SSMS y ejecutarlo; el segundo con `logitrack_source` seleccionada como base activa.
 
 El resultado esperado del segundo script es la lista de las 7 tablas con 0 filas.
+
+## Ejecución en Azure SQL Database
+
+La base la crea Terraform (`infra/sql.tf`) y solo acepta Entra ID. `load.py` crea las tablas y carga los datos con un token de la sesión de Azure CLI, sin `sqlcmd` ni contraseñas:
+
+```powershell
+$env:AZURE_SQL_SERVER = terraform -chdir=infra output -raw sql_servidor_fqdn
+python data-generation/load.py --destino azure --crear-tablas
+```
+
+`03_verify_load.sql` se ejecuta en el **Editor de consultas** del portal (base `logitrack_source` → Editor de consultas → autenticación de Microsoft Entra).

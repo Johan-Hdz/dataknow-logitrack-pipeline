@@ -9,11 +9,15 @@
 - Idempotente: cada tabla se vacía (TRUNCATE) y se carga dentro de una transacción;
   si algo falla, la tabla queda como estaba.
 
-Conexión con autenticación de Windows; servidor y base se leen de .env.
+Destinos:
+- local (Fase 1): SQL Server Express con autenticación de Windows; servidor y base en .env.
+- azure (Fase 2): Azure SQL Database solo con Entra ID. El token se pide a la sesión de
+  Azure CLI (az account get-access-token): no hay usuario ni contraseña en el código.
 
 Uso (desde la raíz del repositorio):
     python data-generation/load.py
     python data-generation/load.py --tablas GEO_ZONAS CLI_REMITENTES
+    python data-generation/load.py --destino azure --servidor <fqdn> --crear-tablas
 """
 
 from __future__ import annotations
@@ -22,6 +26,10 @@ import argparse
 import datetime as dt
 import logging
 import os
+import re
+import shutil
+import struct
+import subprocess
 import sys
 import time
 from collections.abc import Iterator
@@ -47,6 +55,12 @@ ORDEN = (
     "DIR_NOVEDADES",
 )
 TAM_LOTE = 50_000
+
+# Atributo de pyodbc/ODBC para entregar un token de Entra ID en lugar de usuario y contraseña
+SQL_COPT_SS_ACCESS_TOKEN = 1256
+RECURSO_AZURE_SQL = "https://database.windows.net/"
+# Errores de Azure SQL mientras una base serverless sale de la autopausa
+ERRORES_REANUDACION = ("40613", "40197", "40501", "HYT00", "08001")
 
 TIPOS_ENTEROS = {"tinyint": (0, 255), "smallint": (-32768, 32767), "int": (-(2**31), 2**31 - 1),
                  "bigint": (-(2**63), 2**63 - 1), "bit": (0, 1)}  # fmt: skip
@@ -186,6 +200,7 @@ def preparar_lote(lote: pd.DataFrame, columnas: list[Columna]) -> list[tuple]:
 
 
 def cadena_conexion() -> str:
+    """Conexión local (Fase 1) con autenticación de Windows."""
     load_dotenv(RAIZ / ".env")
     driver = os.getenv("SQL_DRIVER", "ODBC Driver 18 for SQL Server")
     servidor = os.getenv("SQL_SERVER", "localhost")
@@ -195,6 +210,76 @@ def cadena_conexion() -> str:
         f"DRIVER={{{driver}}};SERVER={servidor};DATABASE={base};"
         f"Trusted_Connection=yes;Encrypt=yes;TrustServerCertificate={confiar};"
     )
+
+
+def cadena_conexion_azure(servidor: str, base: str) -> str:
+    """Conexión a Azure SQL: cifrada y validando el certificado; sin credenciales en la cadena."""
+    load_dotenv(RAIZ / ".env")
+    driver = os.getenv("SQL_DRIVER", "ODBC Driver 18 for SQL Server")
+    return (
+        f"DRIVER={{{driver}}};SERVER=tcp:{servidor},1433;DATABASE={base};"
+        "Encrypt=yes;TrustServerCertificate=no;Connection Timeout=60;"
+    )
+
+
+def token_entra_id() -> bytes:
+    """Pide a Azure CLI un token para Azure SQL y lo empaqueta como lo espera el driver ODBC."""
+    az = shutil.which("az")
+    if az is None:
+        raise RuntimeError("No se encontró Azure CLI (az). Instálalo y ejecuta az login.")
+    token = subprocess.run(
+        [az, "account", "get-access-token", "--resource", RECURSO_AZURE_SQL,
+         "--query", "accessToken", "-o", "tsv"],
+        capture_output=True, text=True, check=True,
+    ).stdout.strip()  # fmt: skip
+    datos = token.encode("utf-16-le")
+    return struct.pack(f"<I{len(datos)}s", len(datos), datos)
+
+
+def conectar(destino: str, servidor: str | None, base: str, intentos: int = 5):
+    """Abre la conexión; en Azure reintenta mientras la base serverless sale de la pausa."""
+    import pyodbc  # se importa aquí para que las pruebas no requieran el driver ODBC
+
+    if destino == "local":
+        return pyodbc.connect(cadena_conexion(), autocommit=False)
+    if not servidor:
+        raise RuntimeError("Falta --servidor o la variable AZURE_SQL_SERVER.")
+    for intento in range(1, intentos + 1):
+        try:
+            return pyodbc.connect(
+                cadena_conexion_azure(servidor, base),
+                attrs_before={SQL_COPT_SS_ACCESS_TOKEN: token_entra_id()},
+                autocommit=False,
+            )
+        except pyodbc.Error as error:
+            if intento == intentos or not any(c in str(error) for c in ERRORES_REANUDACION):
+                raise
+            LOG.warning(
+                "La base se está reanudando (intento %d/%d); espero 20 s", intento, intentos
+            )
+            time.sleep(20)
+    raise RuntimeError("No se pudo conectar")
+
+
+def lotes_sql(texto: str) -> list[str]:
+    """Divide un script T-SQL en lotes por las líneas GO, como hacen sqlcmd y SSMS."""
+    partes = re.split(r"^\s*GO\s*;?\s*$", texto, flags=re.IGNORECASE | re.MULTILINE)
+    return [p.strip() for p in partes if p.strip()]
+
+
+def ejecutar_script(conexion, ruta: Path) -> None:
+    """Ejecuta un script .sql lote por lote dentro de una transacción."""
+    cursor = conexion.cursor()
+    try:
+        for lote in lotes_sql(ruta.read_text(encoding="utf-8")):
+            cursor.execute(lote)
+            while cursor.nextset():  # consume los resultados intermedios
+                pass
+        conexion.commit()
+    except Exception:
+        conexion.rollback()
+        raise
+    LOG.info("Script ejecutado: %s", ruta.relative_to(RAIZ))
 
 
 def cargar_tabla(conexion, tabla: str, ruta: Path) -> dict:
@@ -225,12 +310,26 @@ def cargar_tabla(conexion, tabla: str, ruta: Path) -> dict:
 
 
 def main() -> int:
+    load_dotenv(RAIZ / ".env")  # antes del parser: AZURE_SQL_SERVER puede venir de .env
     parser = argparse.ArgumentParser(description="Carga los datos generados en logitrack_source.")
     parser.add_argument("--config", type=Path, default=DIR_BASE / "config.yaml")
     parser.add_argument(
         "--entrada", type=Path, default=None, help="Directorio con los archivos generados"
     )
     parser.add_argument("--tablas", nargs="*", choices=ORDEN, default=list(ORDEN))
+    parser.add_argument(
+        "--destino", choices=("local", "azure"), default="local",
+        help="local: SQL Server Express (Fase 1); azure: Azure SQL con Entra ID (Fase 2)",
+    )  # fmt: skip
+    parser.add_argument(
+        "--servidor", default=os.getenv("AZURE_SQL_SERVER"),
+        help="FQDN del servidor de Azure SQL (terraform output -raw sql_servidor_fqdn)",
+    )  # fmt: skip
+    parser.add_argument("--base", default=os.getenv("AZURE_SQL_DATABASE", "logitrack_source"))
+    parser.add_argument(
+        "--crear-tablas", action="store_true",
+        help="Ejecuta sql/02_create_tables.sql antes de cargar (vuelve a crear las tablas)",
+    )  # fmt: skip
     args = parser.parse_args()
 
     logging.basicConfig(
@@ -253,9 +352,11 @@ def main() -> int:
 
     t0 = time.perf_counter()
     resultados = []
-    conexion = pyodbc.connect(cadena_conexion(), autocommit=False)
+    conexion = conectar(args.destino, args.servidor, args.base)
     try:
-        LOG.info("Conectado a %s", conexion.getinfo(pyodbc.SQL_SERVER_NAME))
+        LOG.info("Conectado a %s (%s)", conexion.getinfo(pyodbc.SQL_SERVER_NAME), args.destino)
+        if args.crear_tablas:
+            ejecutar_script(conexion, RAIZ / "sql" / "02_create_tables.sql")
         for tabla in [t for t in ORDEN if t in args.tablas]:
             LOG.info("Cargando %s desde %s", tabla, rutas[tabla].name)
             resultados.append(cargar_tabla(conexion, tabla, rutas[tabla]))
