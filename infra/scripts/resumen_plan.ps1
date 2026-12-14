@@ -5,7 +5,7 @@
 .DESCRIPTION
     Lee infra/<entorno>.tfplan con "terraform show -json" y lista cada recurso con su acción y su
     nombre en Azure. No incluye ids de suscripción ni de tenant. Guarda el resultado en
-    docs/evidencias/fase2/19_plan_<entorno>.txt y borra el plan para que no se aplique por error.
+    docs/evidencias/fase2/17_plan_<entorno>.txt y borra el plan para que no se aplique por error.
 
 .EXAMPLE
     .\infra\tf.ps1 prod plan
@@ -19,7 +19,7 @@ $ErrorActionPreference = "Stop"
 
 $raiz = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $plan = Join-Path $raiz "infra\$Entorno.tfplan"
-$evidencia = Join-Path $raiz "docs\evidencias\fase2\19_plan_$Entorno.txt"
+$evidencia = Join-Path $raiz "docs\evidencias\fase2\17_plan_$Entorno.txt"
 if (-not (Test-Path $plan)) { throw "No existe $plan. Ejecuta antes: .\infra\tf.ps1 $Entorno plan" }
 
 $json = terraform "-chdir=$raiz\infra" show -json "$Entorno.tfplan"

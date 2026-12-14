@@ -177,3 +177,28 @@ variable "sql_tamano_max_gb" {
   type        = number
   default     = 5
 }
+
+# --- Paso 2.9: Data Factory y Databricks ---
+
+variable "databricks_sku" {
+  description = "SKU del workspace. premium habilita control de acceso por roles, Unity Catalog y registros de auditoría."
+  type        = string
+  default     = "premium"
+
+  validation {
+    condition     = contains(["standard", "premium", "trial"], var.databricks_sku)
+    error_message = "Valores válidos: standard, premium o trial."
+  }
+}
+
+variable "databricks_no_public_ip" {
+  description = "Conectividad segura (sin IP pública en los nodos). Con la red administrada crea un NAT Gateway con costo por hora: false en dev, true en prod."
+  type        = bool
+  default     = false
+}
+
+variable "databricks_tipo_nodo" {
+  description = "Tamaño de VM del clúster de nodo único; debe tener cuota y estar en la lista de Databricks (se valida en el paso 2.10)."
+  type        = string
+  default     = "Standard_D4ds_v4"
+}

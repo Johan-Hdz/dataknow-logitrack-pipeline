@@ -64,3 +64,29 @@ output "sql_base_datos" {
   description = "Base fuente del pipeline."
   value       = azurerm_mssql_database.fuente.name
 }
+
+output "data_factory_nombre" {
+  description = "Data Factory que orquesta el pipeline."
+  value       = azurerm_data_factory.principal.name
+}
+
+output "databricks_url" {
+  description = "URL del workspace de Databricks."
+  value       = "https://${azurerm_databricks_workspace.principal.workspace_url}"
+}
+
+output "databricks_access_connector_id" {
+  description = "Id del Access Connector para la credencial de almacenamiento de Unity Catalog."
+  value       = azurerm_databricks_access_connector.datalake.id
+}
+
+# Azure SQL no se administra con azurerm a nivel de usuarios: este T-SQL se ejecuta una vez en el
+# Editor de consultas. WITH OBJECT_ID evita que el servidor tenga que consultar Microsoft Graph.
+output "sql_permisos_data_factory" {
+  description = "T-SQL que da a Data Factory solo lectura sobre logitrack_source."
+  value       = <<-SQL
+    IF NOT EXISTS (SELECT 1 FROM sys.database_principals WHERE name = N'${azurerm_data_factory.principal.name}')
+        CREATE USER [${azurerm_data_factory.principal.name}] FROM EXTERNAL PROVIDER WITH OBJECT_ID = '${azurerm_data_factory.principal.identity[0].principal_id}';
+    ALTER ROLE db_datareader ADD MEMBER [${azurerm_data_factory.principal.name}];
+  SQL
+}

@@ -8,7 +8,7 @@
        candidatos que esté disponible (tener cuota en Azure no garantiza que Databricks lo ofrezca).
     3. Elige la versión LTS más reciente de Databricks Runtime.
     4. Crea un clúster de nodo único, espera a que esté RUNNING y lo termina.
-    5. Guarda el resultado en docs/evidencias/fase2/17_validacion_databricks.txt.
+    5. Guarda el resultado en docs/evidencias/fase2/06_validacion_databricks.txt.
     Costo aproximado: unos minutos de una VM de 4 vCPU. El clúster se apaga solo a los 10 minutos
     aunque el script se interrumpa.
 
@@ -23,7 +23,7 @@ $ErrorActionPreference = "Stop"
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
 $raiz = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-$evidencia = Join-Path $raiz "docs\evidencias\fase2\17_validacion_databricks.txt"
+$evidencia = Join-Path $raiz "docs\evidencias\fase2\06_validacion_databricks.txt"
 $utf8SinBom = New-Object System.Text.UTF8Encoding($false)
 
 # Id fijo de la aplicación de Azure Databricks en Entra ID (igual en todos los tenants)

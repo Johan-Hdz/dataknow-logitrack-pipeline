@@ -26,3 +26,8 @@ sql_ips_permitidas           = []
 sql_permitir_servicios_azure = true
 sql_sku                      = "GP_S_Gen5_2"
 sql_autopausa_minutos        = 60
+
+# Paso 2.9: Data Factory y Databricks
+databricks_sku          = "premium"
+databricks_no_public_ip = true
+databricks_tipo_nodo    = "Standard_D4ds_v4"
