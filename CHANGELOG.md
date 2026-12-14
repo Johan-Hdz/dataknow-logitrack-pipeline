@@ -6,6 +6,46 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-13 — Fase 2 completa
+
+Autor: Joahan Hernández Granados
+
+### Added
+
+- 2026-12-13: `infra/bootstrap/00_verificar_suscripcion.ps1`: oferta de la suscripción, registro de proveedores de recursos, cuotas de vCPU y tamaños de VM de 4 vCPU utilizables en las 5 regiones permitidas.
+- 2026-12-13: `infra/bootstrap/01_crear_backend.ps1`: backend remoto de Terraform en `rg-dataknow-bootstrap` (cuenta sin llaves compartidas, versionado, borrado suave, bloqueo `CanNotDelete`) y `infra/envs/<entorno>.backend.hcl`.
+- 2026-12-13: Esqueleto de Terraform (`versions.tf`, `providers.tf`, `variables.tf`, `locals.tf`, `main.tf`, `outputs.tf`) con `azurerm` 5.16.0 y `random` 3.9.1 fijados en `.terraform.lock.hcl`.
+- 2026-12-13: `infra/tf.ps1`: ejecuta `init`, `validate`, `plan`, `apply`, `output` y `destroy` por entorno con su backend y su archivo de variables.
+- 2026-12-13: `infra/base.tf`: grupo de recursos, Log Analytics, Action Group por correo y presupuesto de la suscripción de USD 10 (avisos al 50 %, 80 % y 100 % pronosticado).
+- 2026-12-13: `infra/datalake.tf`: ADLS Gen2 con contenedores `bronze`, `silver`, `gold` y `operaciones`, y diagnósticos de lectura, escritura y borrado.
+- 2026-12-13: `infra/keyvault.tf`: Key Vault con RBAC, borrado suave y auditoría.
+- 2026-12-13: `infra/sql.tf`: Azure SQL solo con Entra ID, base serverless `logitrack_source` con autopausa, firewall y auditoría hacia Log Analytics.
+- 2026-12-13: `infra/compute.tf`, `infra/roles.tf` e `infra/diagnosticos.tf`: Data Factory, workspace de Databricks Premium, Access Connector, roles de mínimo privilegio por contenedor y registros de Data Factory y Databricks.
+- 2026-12-13: Archivos de variables por entorno `infra/envs/dev.tfvars.example` y `prod.tfvars.example`.
+- 2026-12-13: `data-generation/load.py --destino azure`: carga en Azure SQL con token de Entra ID de Azure CLI, reintentos ante la reanudación de la base y `--crear-tablas`.
+- 2026-12-13: Pruebas de división de scripts T-SQL por `GO` y de comentarios de bloque bien cerrados en `tests/test_load.py`.
+- 2026-12-13: `infra/scripts/validar_databricks.ps1` (validación A3) e `infra/scripts/resumen_plan.ps1` (evidencia del plan de prod).
+- 2026-12-13: Documentación: `infra/README.md`, `docs/recursos_azure.md` y `docs/evidencias/fase2/` con su README.
+- 2026-12-13: Outputs de inventario (`recursos`) y de identidades, Log Analytics, Databricks y tipo de nodo, para que los scripts del pipeline consuman todos los recursos.
+- 2026-12-13: Integración continua en `.github/workflows/ci.yml`: pre-commit, pytest, `terraform fmt` y `terraform validate`.
+
+### Changed
+
+- 2026-12-13: Región de todos los recursos de `southcentralus` a `centralus`: en `southcentralus` la suscripción solo puede usar VMs ARM que Databricks no ofrece.
+- 2026-12-13: Convención de nombres `<tipo>-dataknow-<entorno>-cus`.
+- 2026-12-13: `.env.example` y `sql/README.md` con la conexión a Azure SQL.
+
+### Fixed
+
+- 2026-12-13: Comentario de `sql/02_create_tables.sql` que contenía `*/` y cerraba el bloque antes de tiempo; `sqlcmd` lo ignoraba en la Fase 1.
+- 2026-12-13: Espacios al final de las líneas en las evidencias generadas por los scripts de PowerShell.
+- 2026-12-13: `public_network_access_enabled` (obsoleto en `azurerm` 5.x) reemplazado por `public_network_access` en el Data Lake.
+
+### Security
+
+- 2026-12-13: Sin contraseñas ni llaves en la solución: Storage sin llaves compartidas, SQL solo con Entra ID, identidades administradas para Data Factory y Databricks.
+- 2026-12-13: Usuarios locales de SFTP/NFS desactivados en el Data Lake.
+
 ## [0.2.0] - 2026-12-13 — Fase 1 completa
 
 Autor: Joahan Hernández Granados

@@ -167,11 +167,23 @@ Después de un `plan` de prod, `.\infra\tf.ps1 dev init` deja Terraform apuntand
 | `sql_tamano_max_gb` | `5` | Tamaño máximo de la base |
 | `databricks_sku` | `premium` | RBAC, Unity Catalog y auditoría |
 | `databricks_no_public_ip` | `false` | Conectividad segura (crea NAT Gateway) |
-| `databricks_tipo_nodo` | `Standard_D4ds_v4` | Tamaño del nodo único |
+| `databricks_tipo_nodo` | `Standard_D4ds_v4` | Tamaño del nodo único; lo leen `validar_databricks.ps1` y los clústeres de trabajo |
 
 ## Outputs
 
-`terraform -chdir=infra output` (o `-json` para los scripts) devuelve: `grupo_recursos`, `region`, `prefijo_nombres`, `log_analytics_workspace_id`, `action_group_id`, `datalake_nombre`, `datalake_dfs_endpoint`, `datalake_contenedores`, `key_vault_nombre`, `key_vault_uri`, `sql_servidor_fqdn`, `sql_base_datos`, `sql_permisos_data_factory`, `data_factory_nombre`, `databricks_url` y `databricks_access_connector_id`.
+`terraform -chdir=infra output` (o `-json` para los scripts) devuelve:
+
+| Output | Uso en el pipeline |
+| --- | --- |
+| `recursos` | Inventario: nombre e id de Azure de los 11 recursos principales |
+| `entorno`, `region`, `prefijo_nombres`, `grupo_recursos` | Contexto del despliegue |
+| `log_analytics_workspace_id`, `log_analytics_customer_id`, `action_group_id` | Alertas y consultas de monitoreo (Fases 4 y 5) |
+| `datalake_nombre`, `datalake_dfs_endpoint`, `datalake_contenedores` | Rutas `abfss://` de Bronze, Silver, Gold y operaciones |
+| `key_vault_nombre`, `key_vault_uri` | Lectura de secretos desde Data Factory |
+| `sql_servidor_fqdn`, `sql_base_datos`, `sql_permisos_data_factory` | Conexión a la fuente y permiso de lectura de Data Factory |
+| `data_factory_nombre`, `data_factory_principal_id` | Despliegue de pipelines y permisos |
+| `databricks_url`, `databricks_workspace_id`, `databricks_tipo_nodo` | Notebooks y clústeres de trabajo |
+| `databricks_access_connector_id`, `databricks_access_connector_principal_id` | Credencial de almacenamiento de Unity Catalog |
 
 ## Seguridad
 

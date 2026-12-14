@@ -37,7 +37,7 @@ La primera elección fue `southcentralus`, la permitida más cercana a México. 
 | Fase | Entregable | Estado |
 | --- | --- | --- |
 | 1 | Generación de datos sintéticos y modelo relacional | Completa — [evidencias](docs/evidencias/fase1/README.md) |
-| 2 | Infraestructura como código | Pendiente |
+| 2 | Infraestructura como código | Completa — [evidencias](docs/evidencias/fase2/README.md) |
 | 3 | Pipeline Medallion (Bronze, Silver, Gold) | Pendiente |
 | 4 | Orquestación | Pendiente |
 | 5 | Gobierno, seguridad y calidad | Pendiente |

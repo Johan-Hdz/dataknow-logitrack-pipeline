@@ -5,7 +5,7 @@
 .DESCRIPTION
     1. Pide a Azure CLI un token de Entra ID para Azure Databricks (sin token personal de Databricks).
     2. Consulta los tipos de nodo que ofrece el workspace y elige el primero de la lista de
-       candidatos que esté disponible (tener cuota en Azure no garantiza que Databricks lo ofrezca).
+       candidatos que esté disponible; el primero es el output databricks_tipo_nodo de Terraform (tener cuota en Azure no garantiza que Databricks lo ofrezca).
     3. Elige la versión LTS más reciente de Databricks Runtime.
     4. Crea un clúster de nodo único, espera a que esté RUNNING y lo termina.
     5. Guarda el resultado en docs/evidencias/fase2/06_validacion_databricks.txt.
@@ -28,6 +28,17 @@ $utf8SinBom = New-Object System.Text.UTF8Encoding($false)
 
 # Id fijo de la aplicación de Azure Databricks en Entra ID (igual en todos los tenants)
 $recursoDatabricks = "2ff814a6-3304-4ab8-85cb-cd0e6f879c1d"
+
+# El tipo de nodo parametrizado en Terraform (variable databricks_tipo_nodo) va primero
+if (-not $PSBoundParameters.ContainsKey("Candidatos")) {
+    # En Windows PowerShell 5.1, 2>$null con ErrorActionPreference=Stop detendría el script
+    $ErrorActionPreference = "Continue"
+    $nodoTerraform = terraform "-chdir=$raiz\infra" output -raw databricks_tipo_nodo 2>$null
+    $ErrorActionPreference = "Stop"
+    if ($LASTEXITCODE -eq 0 -and $nodoTerraform) {
+        $Candidatos = @($nodoTerraform) + ($Candidatos | Where-Object { $_ -ne $nodoTerraform })
+    }
+}
 
 $url = terraform "-chdir=$raiz\infra" output -raw databricks_url
 if ($LASTEXITCODE -ne 0 -or -not $url) { throw "No se pudo leer databricks_url. Ejecuta antes .\infra\tf.ps1 dev init." }

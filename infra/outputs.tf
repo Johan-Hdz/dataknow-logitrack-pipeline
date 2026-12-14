@@ -90,3 +90,46 @@ output "sql_permisos_data_factory" {
     ALTER ROLE db_datareader ADD MEMBER [${azurerm_data_factory.principal.name}];
   SQL
 }
+
+output "log_analytics_customer_id" {
+  description = "Id del workspace de Log Analytics para consultas KQL desde scripts y alertas."
+  value       = azurerm_log_analytics_workspace.principal.workspace_id
+}
+
+output "data_factory_principal_id" {
+  description = "Object id de la identidad administrada de Data Factory."
+  value       = azurerm_data_factory.principal.identity[0].principal_id
+}
+
+output "databricks_workspace_id" {
+  description = "Id numérico del workspace de Databricks (parte de la URL y de la API)."
+  value       = azurerm_databricks_workspace.principal.workspace_id
+}
+
+output "databricks_access_connector_principal_id" {
+  description = "Object id de la identidad del Access Connector."
+  value       = azurerm_databricks_access_connector.datalake.identity[0].principal_id
+}
+
+output "databricks_tipo_nodo" {
+  description = "Tamaño de VM para los clústeres de nodo único (validado en el paso 2.10); lo usan el script de validación y los clústeres de trabajo."
+  value       = var.databricks_tipo_nodo
+}
+
+# Inventario completo: nombre e id de Azure de cada recurso principal
+output "recursos" {
+  description = "Nombre e id de Azure de cada recurso creado, para scripts y para docs/recursos_azure.md."
+  value = {
+    grupo_recursos       = { nombre = azurerm_resource_group.principal.name, id = azurerm_resource_group.principal.id }
+    log_analytics        = { nombre = azurerm_log_analytics_workspace.principal.name, id = azurerm_log_analytics_workspace.principal.id }
+    action_group         = { nombre = azurerm_monitor_action_group.principal.name, id = azurerm_monitor_action_group.principal.id }
+    presupuesto          = { nombre = try(azurerm_consumption_budget_subscription.mensual[0].name, null), id = try(azurerm_consumption_budget_subscription.mensual[0].id, null) }
+    datalake             = { nombre = azurerm_storage_account.datalake.name, id = azurerm_storage_account.datalake.id }
+    key_vault            = { nombre = azurerm_key_vault.principal.name, id = azurerm_key_vault.principal.id }
+    sql_servidor         = { nombre = azurerm_mssql_server.fuente.name, id = azurerm_mssql_server.fuente.id }
+    sql_base_datos       = { nombre = azurerm_mssql_database.fuente.name, id = azurerm_mssql_database.fuente.id }
+    data_factory         = { nombre = azurerm_data_factory.principal.name, id = azurerm_data_factory.principal.id }
+    databricks_workspace = { nombre = azurerm_databricks_workspace.principal.name, id = azurerm_databricks_workspace.principal.id }
+    access_connector     = { nombre = azurerm_databricks_access_connector.datalake.name, id = azurerm_databricks_access_connector.datalake.id }
+  }
+}
