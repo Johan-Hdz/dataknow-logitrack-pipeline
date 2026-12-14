@@ -1,0 +1,10 @@
+Validación A3 — Databricks de nodo único — 2026-12-13 19:39
+Workspace          : https://adb-7405606501525654.14.azuredatabricks.net
+Region             : centralus
+TipoNodo           : Standard_D4ds_v4
+Runtime            : 18 LTS (Scala 2.13, Spark 4.1.0)
+Modo               : Nodo único, SINGLE_USER, bajo demanda
+EstadoAlcanzado    : RUNNING
+SegundosHastaListo : 363
+MotivoTerminacion  : —
+ValidacionA3       : CUMPLE

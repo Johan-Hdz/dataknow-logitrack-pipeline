@@ -88,3 +88,31 @@ def test_conversion_por_tipo():
 def test_conversion_rechaza_valores_invalidos(columna, valor):
     with pytest.raises(load.DatoInvalidoError):
         load.convertir(pd.Series([valor], dtype=object), columna)
+
+
+def test_lotes_sql_divide_por_go():
+    texto = (
+        "SET NOCOUNT ON;\nGO\nCREATE TABLE t (a INT);\n  go  \nSELECT 1; -- GOTO no divide\nGO;\n"
+    )
+    assert load.lotes_sql(texto) == [
+        "SET NOCOUNT ON;",
+        "CREATE TABLE t (a INT);",
+        "SELECT 1; -- GOTO no divide",
+    ]
+
+
+def test_ddl_real_tiene_lotes():
+    lotes = load.lotes_sql((RAIZ / "sql" / "02_create_tables.sql").read_text(encoding="utf-8"))
+    assert len(lotes) > 7
+    assert not any(lote.upper() == "GO" for lote in lotes)
+
+
+@pytest.mark.parametrize("script", sorted((RAIZ / "sql").glob("*.sql")), ids=lambda p: p.name)
+def test_comentarios_de_bloque_bien_cerrados(script):
+    # Un "*/" dentro de un comentario (por ejemplo "fec_*/hra_*") lo cierra antes de tiempo:
+    # sqlcmd solo muestra el error y sigue, pero load.py se detiene.
+    texto = script.read_text(encoding="utf-8")
+    assert texto.count("/*") == texto.count("*/")
+    for numero, linea in enumerate(texto.splitlines(), start=1):
+        if "*/" in linea:
+            assert linea.rstrip().endswith("*/"), f"línea {numero}: {linea.strip()}"

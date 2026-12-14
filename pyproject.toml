@@ -1,6 +1,6 @@
 [project]
 name = "dataknow-logitrack-pipeline"
-version = "0.1.0"
+version = "0.3.0"
 description = "Pipeline de datos end-to-end para LogiTrack S.A.S. (prueba técnica DataKnow)"
 requires-python = ">=3.11"
 authors = [{ name = "Joahan Hernández Granados" }]

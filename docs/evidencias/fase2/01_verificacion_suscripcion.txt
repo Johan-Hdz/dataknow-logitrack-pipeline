@@ -1,0 +1,73 @@
+Verificación de la suscripción — 2026-12-13 16:48 — región southcentralus
+
+== Suscripción ==
+
+Nombre             Oferta                      LimiteDeGasto Estado
+------             ------                      ------------- ------
+Azure for Students AzureForStudents_2018-01-01 On            Enabled
+
+== Proveedores de recursos ==
+
+Proveedor                     Estado
+---------                     ------
+Microsoft.Storage             Registered
+Microsoft.KeyVault            Registered
+Microsoft.Sql                 Registered
+Microsoft.DataFactory         Registered
+Microsoft.Databricks          Registered
+Microsoft.OperationalInsights Registered
+Microsoft.Insights            Registered
+Microsoft.Consumption         Registered
+Microsoft.CostManagement      Registered
+Microsoft.Network             Registered
+Microsoft.Compute             Registered
+Microsoft.ManagedIdentity     Registered
+
+== Cuotas de vCPU en southcentralus ==
+
+Cuota                       Uso Limite
+-----                       --- ------
+Total Regional vCPUs        0   6
+Standard DDSv5 Family vCPUs 0   0
+Standard DSv2 Family vCPUs  0   4
+Standard FSv2 Family vCPUs  0   4
+
+== Tamaños de 4 vCPU utilizables (sin restricción de región y con cuota) ==
+
+Region         Tamano             MemoriaGB Familia             CuotaFamilia CuotaTotal ZonasRestringidas
+------         ------             --------- -------             ------------ ---------- -----------------
+canadacentral  Standard_B4pls_v2  8         standardBpsv2Family 10           6          Ninguna
+canadacentral  Standard_B4ps_v2   16        standardBpsv2Family 10           6          Ninguna
+centralus      Standard_B4pls_v2  8         standardBpsv2Family 10           6          Ninguna
+centralus      Standard_B4ps_v2   16        standardBpsv2Family 10           6          Ninguna
+centralus      Standard_D4_v3     16        standardDv3Family   4            6          Ninguna
+centralus      Standard_D4_v4     16        standardDv4Family   4            6          Ninguna
+centralus      Standard_D4d_v4    16        standardDDv4Family  4            6          Ninguna
+centralus      Standard_D4ds_v4   16        standardDDSv4Family 4            6          Ninguna
+centralus      Standard_D4s_v3    16        standardDSv3Family  4            6          Ninguna
+centralus      Standard_D4s_v4    16        standardDSv4Family  4            6          Ninguna
+centralus      Standard_E4_v3     32        standardEv3Family   4            6          Ninguna
+centralus      Standard_E4_v4     32        standardEv4Family   4            6          Ninguna
+centralus      Standard_E4-2ds_v4 32        standardEDSv4Family 4            6          Ninguna
+centralus      Standard_E4-2s_v3  32        standardESv3Family  4            6          Ninguna
+centralus      Standard_E4ds_v4   32        standardEDSv4Family 4            6          Ninguna
+centralus      Standard_E4s_v3    32        standardESv3Family  4            6          Ninguna
+southcentralus Standard_B4pls_v2  8         standardBpsv2Family 10           6          Ninguna
+southcentralus Standard_B4ps_v2   16        standardBpsv2Family 10           6          Ninguna
+westus         Standard_B4pls_v2  8         standardBpsv2Family 10           6          Ninguna
+westus         Standard_B4ps_v2   16        standardBpsv2Family 10           6          Ninguna
+westus         Standard_D4_v3     16        standardDv3Family   4            6          Ninguna
+westus         Standard_D4s_v3    16        standardDSv3Family  4            6          Ninguna
+westus         Standard_E4_v3     32        standardEv3Family   4            6          Ninguna
+westus         Standard_E4-2s_v3  32        standardESv3Family  4            6          Ninguna
+westus         Standard_E4s_v3    32        standardESv3Family  4            6          Ninguna
+westus3        Standard_D4_v4     16        standardDv4Family   4            6          Ninguna
+westus3        Standard_D4as_v4   16        standardDASv4Family 4            6          2,1
+westus3        Standard_D4d_v4    16        standardDDv4Family  4            6          Ninguna
+westus3        Standard_D4ds_v4   16        standardDDSv4Family 4            6          Ninguna
+westus3        Standard_D4s_v4    16        standardDSv4Family  4            6          Ninguna
+westus3        Standard_E4_v4     32        standardEv4Family   4            6          Ninguna
+westus3        Standard_E4-2as_v4 32        standardEASv4Family 4            6          2,1
+westus3        Standard_E4-2ds_v4 32        standardEDSv4Family 4            6          Ninguna
+westus3        Standard_E4as_v4   32        standardEASv4Family 4            6          2,1
+westus3        Standard_E4ds_v4   32        standardEDSv4Family 4            6          Ninguna
