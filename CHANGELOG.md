@@ -6,6 +6,12 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Unreleased]
 
+Autor: Joahan Hernández Granados
+
+### Changed
+
+- 2026-12-13: README: arquitectura real (SQL Server local solo para validar la Fase 1, Azure SQL como fuente del pipeline, Bronze en Parquet con Data Factory, Silver y Gold en Delta con Databricks), estados de herramientas sin servicios provisionales, carga a Azure SQL en la puesta en marcha y supuesto S-04 corregido (la prueba incremental usa cambios simulados en la fuente).
+
 ## [0.3.0] - 2026-12-13 — Fase 2 completa
 
 Autor: Joahan Hernández Granados

@@ -38,28 +38,47 @@ La primera elección fue `southcentralus`, la permitida más cercana a México. 
 | --- | --- | --- |
 | 1 | Generación de datos sintéticos y modelo relacional | Completa — [evidencias](docs/evidencias/fase1/README.md) |
 | 2 | Infraestructura como código | Completa — [evidencias](docs/evidencias/fase2/README.md) |
-| 3 | Pipeline Medallion (Bronze, Silver, Gold) | Pendiente |
+| 3 | Pipeline Medallion (Bronze, Silver, Gold) | En curso (Sprint 4) |
 | 4 | Orquestación | Pendiente |
 | 5 | Gobierno, seguridad y calidad | Pendiente |
 
 El detalle de cambios está en [CHANGELOG.md](CHANGELOG.md).
 
-## 3. Arquitectura objetivo
+## 3. Arquitectura
 
 ```mermaid
 flowchart LR
     GEN["Generador Python<br/>(semilla fija, config.yaml)"] --> FILES["CSV · JSON Lines · Parquet"]
-    FILES --> SRC[("Fuente SQL<br/>SQL Server Express (local)<br/>Azure SQL Database (nube)")]
-    SRC --> BRZ["Bronze<br/>ADLS Gen2 · Delta"]
-    BRZ --> SLV["Silver<br/>limpieza, HMAC, calidad"]
-    SLV --> GLD["Gold<br/>modelo estrella y KPIs"]
+    FILES -->|"load.py --destino local<br/>(Fase 1: validación)"| LOCAL[("SQL Server Express<br/>local")]
+    FILES -->|"load.py --destino azure<br/>(Fase 2: carga de la fuente)"| SRC[("Fuente del pipeline<br/>Azure SQL Database<br/>logitrack_source")]
+    SRC -->|"Copy de Data Factory<br/>incremental por fec_modificacion"| BRZ["Bronze<br/>ADLS Gen2 · Parquet"]
+    BRZ --> SLV["Silver<br/>Delta · limpieza, HMAC, calidad"]
+    SLV --> GLD["Gold<br/>Delta · modelo estrella y KPIs"]
     ADF["Azure Data Factory<br/>diario 02:00 America/Bogota"] -. orquesta .-> BRZ & SLV & GLD
-    DBX["Azure Databricks<br/>Job Cluster nodo único"] -. procesa .-> BRZ & SLV & GLD
-    KV["Key Vault"] -. secretos .-> DBX
+    DBX["Azure Databricks<br/>Job Cluster nodo único"] -. procesa .-> SLV & GLD
+    KV["Key Vault"] -. secretos .-> ADF & DBX
     MON["Log Analytics + Action Group"] -. alertas .-> ADF
 ```
 
-Los servicios marcados como provisionales en la sección 5 se confirman al inicio de la Fase 2.
+### Fuente del pipeline: Azure SQL, no el SQL Server local
+
+| Base | Rol | Fases |
+| --- | --- | --- |
+| SQL Server Express local | Entorno de desarrollo: valida el DDL y la carga sin gastar crédito de Azure | 1 |
+| Azure SQL Database `logitrack_source` | **Fuente oficial del pipeline**: simula el sistema transaccional de LogiTrack | 2 en adelante |
+
+- Copiar los datos del SQL Server local a Azure SQL (Fase 2) **no es la ingesta Bronze**: es poner la fuente en la nube. La capa Bronze empieza en Azure SQL y termina en el contenedor `bronze` del Data Lake (Fase 3).
+- El enunciado recomienda Azure SQL Database como motor para Azure y deja SQL Server Express como alternativa local.
+- Con la fuente en la PC, Data Factory necesitaría un *Self-hosted Integration Runtime* instalado en ella y la PC encendida a las 02:00 para la ejecución diaria. Con Azure SQL usa el Integration Runtime de Azure y su identidad administrada, sin contraseñas.
+- Ambas bases usan el mismo DDL (`sql/02_create_tables.sql`) y el mismo script de carga (`load.py`); solo cambia `--destino`.
+
+### Formato y responsable por capa
+
+| Capa | Formato | Escribe | Por qué |
+| --- | --- | --- | --- |
+| Bronze | Parquet, particionado por fecha de ingesta (`anio=/mes=/dia=`) | Data Factory (actividad Copy) | Copy escribe Parquet de forma nativa; Delta solo con Mapping Data Flows, descartados por costo y mantenimiento. Bronze solo anexa: no necesita `MERGE`. El enunciado acepta Parquet o Delta. Databricks solo lee `bronze` (`infra/roles.tf`) |
+| Silver y Gold | Delta Lake | Databricks | `MERGE` idempotente, control de esquema y versionado (*time travel*) |
+| Operación | JSON y Delta en el contenedor `operaciones` | Data Factory y Databricks | Marcas de agua, logs de ingesta, tabla de errores y reportes de calidad |
 
 ## 4. Estructura del repositorio
 
@@ -83,13 +102,14 @@ Los servicios marcados como provisionales en la sección 5 se confirman al inici
 | Entorno | `venv` + `pip` con `requirements.txt` y `requirements-dev.txt` | Definido |
 | Generación de datos | numpy, pandas, pyarrow, PyYAML, Faker (`es_CO`) | Definido |
 | Motor SQL de la Fase 1 | SQL Server Express, base `logitrack_source`, autenticación de Windows | Instalado |
-| Carga a SQL | pyodbc + ODBC Driver 18 for SQL Server | Instalado |
+| Carga a SQL | pyodbc + ODBC Driver 18 for SQL Server; local con autenticación de Windows, Azure con token de Entra ID de Azure CLI | Instalado |
 | Calidad de código | Ruff, pytest, pre-commit | Definido |
 | Secretos | Key Vault en la nube; `.env` local ignorado; gitleaks en pre-commit | Definido |
-| IaC | Terraform + `azurerm`, estado en Azure Blob con autenticación de Entra ID | Fase 2 |
-| Procesamiento | Azure Databricks, Job Cluster de nodo único de 4 núcleos (cuota regional: 6 vCPU) | Provisional |
-| Fuente en la nube | Azure SQL Database con el mismo DDL | Provisional |
-| Orquestación | Azure Data Factory | Provisional |
+| IaC | Terraform + `azurerm`, estado en Azure Blob con autenticación de Entra ID | Desplegado (Fase 2) |
+| Procesamiento | Azure Databricks Premium con Unity Catalog, Job Cluster de nodo único de 4 núcleos (cuota regional: 6 vCPU) | Desplegado (Fase 2); notebooks en Fase 3 |
+| Fuente del pipeline | Azure SQL Database serverless, solo Entra ID, mismo DDL; 2 563 000 filas | Desplegada y cargada (Fase 2) |
+| Ingesta Bronze | Data Factory, actividad Copy con identidad administrada, incremental por marca de agua | Fase 3 |
+| Orquestación | Azure Data Factory | Desplegado (Fase 2); pipeline diario en Fase 4 |
 | Monitoreo y alertas | Log Analytics Workspace, reglas de alerta y Action Group por correo | Fase 4 |
 | Calidad de datos | Validaciones propias en PySpark con reglas en YAML | Fase 3 |
 | Documentación | Markdown y Mermaid (ER, arquitectura, flujo) | Definido |
@@ -118,12 +138,19 @@ python data-generation/generate.py
 pytest
 ```
 
-Crear la base fuente y cargar los datos (SQL Server Express local; detalle en [`sql/README.md`](sql/README.md) y [`data-generation/README.md`](data-generation/README.md)):
+Validación local opcional (Fase 1, SQL Server Express; detalle en [`sql/README.md`](sql/README.md) y [`data-generation/README.md`](data-generation/README.md)):
 
 ```powershell
 sqlcmd -S localhost -E -C -i sql\01_create_database.sql
 sqlcmd -S localhost -E -C -d logitrack_source -i sql\02_create_tables.sql
 python data-generation/load.py
+```
+
+Cargar la fuente del pipeline en Azure SQL (requiere la infraestructura de la Fase 2; detalle en los pasos 5 y 6 de [`infra/README.md`](infra/README.md)):
+
+```powershell
+$env:AZURE_SQL_SERVER = terraform -chdir=infra output -raw sql_servidor_fqdn
+python data-generation/load.py --destino azure --crear-tablas
 ```
 
 ## 7. Supuestos principales
@@ -133,7 +160,7 @@ python data-generation/load.py
 | S-01 | `fec_modificacion` es una columna técnica de la fuente y sirve de marca de agua incremental |
 | S-02 | Las tablas de hechos de la fuente no declaran llaves foráneas; los huérfanos inyectados se detectan en Silver |
 | S-03 | Escala ≈ 1/8 de la operación real: 2,0 M de envíos, ≈ 4 300 por día regular y ≈ 11 000 en pico |
-| S-04 | Ventana de datos del 2025-12-01 al 2026-11-30; la última semana se reserva para cargas incrementales |
+| S-04 | Ventana de datos del 2025-12-01 al 2026-11-30, cargada completa en la fuente. La carga incremental se prueba con cambios simulados en Azure SQL (filas nuevas y actualizadas con `fec_modificacion` reciente) |
 | S-05 | Timestamps de negocio y programación en `America/Bogota` (UTC−5) |
 | S-06 | Los catálogos (causas de fallo, vehículos, tipos de novedad, segmentos) son seeds versionados |
 | S-07 | `GPS_RUTAS` tiene una ruta por conductor y día; se une a los envíos por conductor y fecha del primer intento |
