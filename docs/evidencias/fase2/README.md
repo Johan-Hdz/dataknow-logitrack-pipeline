@@ -15,9 +15,13 @@ Las capturas del entregable 2 van numeradas del 01 al 07. Los archivos de texto 
 
 ## 1. Resultado del `apply`
 
-`plan` sin cambios y `apply` con 0 recursos agregados, cambiados o destruidos: la infraestructura en Azure coincide exactamente con el código. Debajo, los outputs que consumen los scripts del pipeline.
+`apply` con 0 recursos agregados, cambiados o destruidos: la infraestructura en Azure coincide exactamente con el código (idempotencia).
 
 ![Resultado del apply](01_apply_dev.png)
+
+Outputs que consumen los scripts del pipeline (`terraform output`), entre ellos el inventario `recursos` con nombre e id de cada recurso.
+
+![Outputs de Terraform](01_outputs_dev.png)
 
 ## 2. Recursos desplegados en el grupo `rg-dataknow-dev-cus`
 
