@@ -7,6 +7,7 @@ DDL en T-SQL de la base fuente `logitrack_source`. El detalle de cada columna y 
 | `01_create_database.sql` | Crea la base `logitrack_source` en modelo de recuperación SIMPLE | Solo local (SQL Server Express); en Azure la crea Terraform |
 | `02_create_tables.sql` | Elimina y vuelve a crear las 7 tablas fuente con sus índices | Local y Azure SQL Database |
 | `03_verify_load.sql` | Evidencia de la carga: `COUNT(*)` por tabla contra el mínimo, cobertura de 12 meses y anomalías presentes | Local y Azure SQL Database |
+| `04_verify_source_bronze.sql` | Paso 3.2: identidad de Data Factory con solo `db_datareader` y, por tabla, filas, rango de `fec_modificacion`, marcas en el futuro e índice sobre la marca de agua | Azure SQL Database (solo lectura) |
 
 ## Ejecución local
 
@@ -30,4 +31,4 @@ $env:AZURE_SQL_SERVER = terraform -chdir=infra output -raw sql_servidor_fqdn
 python data-generation/load.py --destino azure --crear-tablas
 ```
 
-`03_verify_load.sql` se ejecuta en el **Editor de consultas** del portal (base `logitrack_source` → Editor de consultas → autenticación de Microsoft Entra).
+`03_verify_load.sql` y `04_verify_source_bronze.sql` se ejecutan en el **Editor de consultas** del portal (base `logitrack_source` → Editor de consultas → autenticación de Microsoft Entra).
