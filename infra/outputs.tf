@@ -54,3 +54,13 @@ output "key_vault_uri" {
   description = "URI del Key Vault para leer secretos desde el pipeline."
   value       = azurerm_key_vault.principal.vault_uri
 }
+
+output "sql_servidor_fqdn" {
+  description = "Servidor de Azure SQL para la carga y para el linked service de Data Factory."
+  value       = azurerm_mssql_server.fuente.fully_qualified_domain_name
+}
+
+output "sql_base_datos" {
+  description = "Base fuente del pipeline."
+  value       = azurerm_mssql_database.fuente.name
+}

@@ -19,3 +19,10 @@ presupuesto_mensual_usd           = 10
 datalake_replicacion = "LRS"
 borrado_suave_dias   = 7
 kv_proteccion_purga  = true
+
+# Paso 2.7: Azure SQL. Tu IP pública: (Invoke-RestMethod https://api.ipify.org)
+sql_admin_entra_login        = "tu-usuario@tu-dominio.mx"
+sql_ips_permitidas           = []
+sql_permitir_servicios_azure = true
+sql_sku                      = "GP_S_Gen5_2"
+sql_autopausa_minutos        = 60

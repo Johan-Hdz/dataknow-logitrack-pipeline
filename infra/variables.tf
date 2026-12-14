@@ -129,3 +129,51 @@ variable "kv_proteccion_purga" {
   type        = bool
   default     = false
 }
+
+# --- Paso 2.7: Azure SQL (fuente del pipeline) ---
+
+variable "sql_admin_entra_login" {
+  description = "Usuario de Entra ID administrador del servidor SQL (tu UPN). El servidor no acepta usuarios con contraseña."
+  type        = string
+}
+
+variable "sql_ips_permitidas" {
+  description = "IPs públicas que pueden conectarse al servidor SQL (tu máquina, para la carga inicial)."
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for ip in var.sql_ips_permitidas : can(cidrhost("${ip}/32", 0))])
+    error_message = "Cada valor debe ser una IPv4 pública, por ejemplo 201.141.10.20."
+  }
+}
+
+variable "sql_permitir_servicios_azure" {
+  description = "Regla 0.0.0.0 que deja entrar a servicios de Azure (Data Factory con Azure IR). Sin VNet no hay alternativa gratuita."
+  type        = bool
+  default     = true
+}
+
+variable "sql_sku" {
+  description = "SKU de la base. GP_S_Gen5_2 = General Purpose serverless, hasta 2 vCores, se pausa sola."
+  type        = string
+  default     = "GP_S_Gen5_2"
+}
+
+variable "sql_min_vcores" {
+  description = "vCores mínimos mientras la base está activa (serverless)."
+  type        = number
+  default     = 0.5
+}
+
+variable "sql_autopausa_minutos" {
+  description = "Minutos sin actividad antes de pausar la base; en pausa solo se paga almacenamiento. Mínimo 60."
+  type        = number
+  default     = 60
+}
+
+variable "sql_tamano_max_gb" {
+  description = "Tamaño máximo de la base. Los datos de la Fase 1 ocupan menos de 1 GB."
+  type        = number
+  default     = 5
+}
