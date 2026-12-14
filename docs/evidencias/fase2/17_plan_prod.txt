@@ -1,0 +1,39 @@
+Plan de Terraform — entorno prod — 2026-12-13 19:49
+Estado remoto: dataknow-logitrack/prod.tfstate · Variables: envs/prod.tfvars
+Resumen: 32 create (sin apply: solo demuestra el segundo entorno)
+
+
+Accion Tipo                                          Recurso                                                           Nombre
+------ ----                                          -------                                                           ------
+create azurerm_data_factory                          azurerm_data_factory.principal                                    -
+create azurerm_databricks_access_connector           azurerm_databricks_access_connector.datalake                      dbac-dataknow-prod-cus
+create azurerm_databricks_workspace                  azurerm_databricks_workspace.principal                            dbw-dataknow-prod-cus
+create azurerm_key_vault                             azurerm_key_vault.principal                                       -
+create azurerm_log_analytics_workspace               azurerm_log_analytics_workspace.principal                         log-dataknow-prod-cus
+create azurerm_monitor_action_group                  azurerm_monitor_action_group.principal                            ag-dataknow-prod-cus
+create azurerm_monitor_diagnostic_setting            azurerm_monitor_diagnostic_setting.data_factory                   diag-a-log-analytics
+create azurerm_monitor_diagnostic_setting            azurerm_monitor_diagnostic_setting.databricks                     diag-a-log-analytics
+create azurerm_monitor_diagnostic_setting            azurerm_monitor_diagnostic_setting.datalake_blob                  diag-a-log-analytics
+create azurerm_monitor_diagnostic_setting            azurerm_monitor_diagnostic_setting.key_vault                      diag-a-log-analytics
+create azurerm_monitor_diagnostic_setting            azurerm_monitor_diagnostic_setting.sql_auditoria                  diag-a-log-analytics
+create azurerm_mssql_database                        azurerm_mssql_database.fuente                                     logitrack_source
+create azurerm_mssql_firewall_rule                   azurerm_mssql_firewall_rule.servicios_azure[0]                    AllowAllWindowsAzureIps
+create azurerm_mssql_server                          azurerm_mssql_server.fuente                                       -
+create azurerm_mssql_server_extended_auditing_policy azurerm_mssql_server_extended_auditing_policy.fuente              -
+create azurerm_resource_group                        azurerm_resource_group.principal                                  rg-dataknow-prod-cus
+create azurerm_role_assignment                       azurerm_role_assignment.adf_databricks                            -
+create azurerm_role_assignment                       azurerm_role_assignment.adf_key_vault                             -
+create azurerm_role_assignment                       azurerm_role_assignment.contenedores["adf_bronze_escritura"]      -
+create azurerm_role_assignment                       azurerm_role_assignment.contenedores["adf_operaciones_escritura"] -
+create azurerm_role_assignment                       azurerm_role_assignment.contenedores["dbx_bronze_lectura"]        -
+create azurerm_role_assignment                       azurerm_role_assignment.contenedores["dbx_gold_escritura"]        -
+create azurerm_role_assignment                       azurerm_role_assignment.contenedores["dbx_operaciones_escritura"] -
+create azurerm_role_assignment                       azurerm_role_assignment.contenedores["dbx_silver_escritura"]      -
+create azurerm_role_assignment                       azurerm_role_assignment.datalake_desplegador                      -
+create azurerm_role_assignment                       azurerm_role_assignment.kv_desplegador                            -
+create azurerm_storage_account                       azurerm_storage_account.datalake                                  -
+create azurerm_storage_container                     azurerm_storage_container.capas["bronze"]                         bronze
+create azurerm_storage_container                     azurerm_storage_container.capas["gold"]                           gold
+create azurerm_storage_container                     azurerm_storage_container.capas["operaciones"]                    operaciones
+create azurerm_storage_container                     azurerm_storage_container.capas["silver"]                         silver
+create random_string                                 random_string.sufijo                                              -
