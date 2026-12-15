@@ -33,3 +33,31 @@ Las dos conexiones usan la identidad administrada de Data Factory, sin contrase�
 Tres datasets parametrizados (carpeta y archivo) sirven para las 7 tablas: consultas a la fuente, Parquet de Bronze y JSON de operación.
 
 ![Datasets en Data Factory Studio](04_adf_datasets.png)
+
+### 3. Pipeline Bronze (paso 3.4)
+
+`pl_bronze_ingesta` desplegado con Terraform desde [`pipelines/bronze/pl_bronze_ingesta.json`](../../../pipelines/bronze/pl_bronze_ingesta.json): fija la partición del lote, recorre las 7 tablas en paralelo y registra un resumen al terminar. Diseño: [`pipelines/bronze/README.md`](../../../pipelines/bronze/README.md).
+
+![Pipeline Bronze](05_pipeline_bronze.png)
+
+Por tabla: marca de agua anterior → ventana incremental en Azure SQL → copia a Parquet solo si hay cambios → nueva marca y log. Si la consulta o la copia fallan, el error se registra en `operaciones/errores_pipeline/` y la actividad Fail marca la ejecución como fallida.
+
+![Actividades por tabla dentro del ForEach](06_pipeline_bronze_foreach.png)
+
+### 4. Carga inicial y conciliación (paso 3.5)
+
+Primera ejecución desencadenada manualmente: 5 min 10 s, estado **Correcto**. Al no existir marcas de agua, cada tabla se copió completa desde `1900-01-01T00:00:00`. La vista Gantt muestra las actividades de las 7 tablas, 4 en paralelo, todas en verde.
+
+![Actividades de la ejecución en vista Gantt](07_monitor_ejecucion.png)
+
+La copia más grande, `TMS_ENVIOS`: 2 012 000 filas leídas en Azure SQL y 2 012 000 escritas en el Data Lake, en un solo archivo Parquet (663,9 MB leídos → 110,7 MB escritos con snappy), en 59 s.
+
+![Detalle de la copia de TMS_ENVIOS](08_copia_tms_detalle.png)
+
+El archivo queda en la partición por fecha de ingesta `anio=2026/mes=12/dia=14` y su nombre lleva el inicio de la ventana (`desde_19000101T000000`).
+
+![Archivo Parquet en la partición de Bronze](09_bronze_particiones.png)
+
+Conciliación con [`pipelines/bronze/resumen_ingesta.ps1`](../../../pipelines/bronze/resumen_ingesta.ps1), que lee los logs de `operaciones/logs_ingesta/`: las 7 tablas suman **2 563 000 filas**, igual que la fuente (captura 02), y cada `marca_hasta` coincide con el `MAX(fec_modificacion)` de su tabla. El log registra filas, tamaño y duración por tabla, y el resumen del lote, la duración total. Sin errores.
+
+![Conciliación Bronze contra la fuente](10_conciliacion.png)

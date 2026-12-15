@@ -6,6 +6,7 @@ Pipeline de Data Factory `pl_bronze_ingesta`: copia las 7 tablas de `logitrack_s
 | --- | --- |
 | `generar_pipeline.py` | Fuente legible y comentada del pipeline; genera el JSON |
 | `pl_bronze_ingesta.json` | Definición nativa de Data Factory que despliega Terraform (`infra/adf.tf`) con azapi |
+| `resumen_ingesta.ps1` | Lee los logs y errores de un día en `operaciones` y muestra filas, tamaño y duración por tabla (conciliación e incremental) |
 
 Después de cambiar el generador: `python pipelines/bronze/generar_pipeline.py`. La prueba `tests/test_pipeline_bronze.py` falla si el JSON versionado no coincide con el generador.
 
