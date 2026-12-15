@@ -41,7 +41,7 @@ locals {
 }
 
 # databricks_grant (singular) administra solo los permisos de esta identidad; databricks_grants
-# reemplazaría los de todas las demás, incluidos los roles de la Fase 5.
+# reemplazaría los de todas las demás.
 resource "databricks_grant" "adf_catalogo" {
   count = local.uc_activo
 

@@ -2,7 +2,7 @@
 
 Terraform crea en Microsoft Azure todos los recursos de la solución, con estado remoto, dos entornos (`dev` y `prod`) y sin credenciales en el código. Todo el acceso entre servicios usa identidades de Microsoft Entra ID.
 
-- **Herramienta:** Terraform ≥ 1.17 con los proveedores `hashicorp/azurerm` 5.x y `hashicorp/random` 3.x (versiones exactas en `.terraform.lock.hcl`).
+- **Herramienta:** Terraform ≥ 1.17 con los proveedores `hashicorp/azurerm` 5.x, `hashicorp/random` 3.x, `Azure/azapi` 2.x (lo que `azurerm` no soporta) y `databricks/databricks` 1.x (versiones exactas en `.terraform.lock.hcl`).
 - **Región:** `centralus`. La suscripción Azure for Students solo permite 5 regiones y en `southcentralus` no hay VMs x86 de 4 vCPU para Databricks; ver [`01_verificacion_suscripcion.txt`](../docs/evidencias/fase2/01_verificacion_suscripcion.txt).
 - **Lista de recursos con nombre, región y propósito:** [`docs/recursos_azure.md`](../docs/recursos_azure.md).
 - **Evidencias del despliegue:** [`docs/evidencias/fase2/`](../docs/evidencias/fase2/README.md).
@@ -97,7 +97,7 @@ Completa en `dev.tfvars`: `correo_alertas`, `sql_admin_entra_login` (tu usuario 
 .\infra\tf.ps1 dev apply
 ```
 
-`tf.ps1` toma la suscripción de `az account show` (variable `ARM_SUBSCRIPTION_ID`), ejecuta `init -reconfigure` con el backend del entorno y usa siempre su `.tfvars`. `plan` guarda el plan y `apply` aplica exactamente ese plan. Un despliegue limpio de dev crea 34 recursos (prod, 32) en unos 10 minutos; Databricks y Log Analytics son los más lentos.
+`tf.ps1` toma la suscripción de `az account show` (variable `ARM_SUBSCRIPTION_ID`), ejecuta `init -reconfigure` con el backend del entorno y usa siempre su `.tfvars`. `plan` guarda el plan y `apply` aplica exactamente ese plan. El despliegue de la Fase 2 creó 34 recursos en dev (32 en el plan de prod) en unos 10 minutos; las Fases 3 y 4 agregan Unity Catalog, notebooks, jobs, pipelines y alertas, así que el total es mayor. Databricks y Log Analytics son los más lentos.
 
 Revisa el plan antes de aplicar: si dice `must be replaced` o `to destroy` sobre SQL o el Data Lake, se perderían datos.
 
@@ -220,7 +220,7 @@ Después de un `plan` de prod, `.\infra\tf.ps1 dev init` deja Terraform apuntand
 | --- | --- |
 | `recursos` | Inventario: nombre e id de Azure de los 11 recursos principales |
 | `entorno`, `region`, `prefijo_nombres`, `grupo_recursos` | Contexto del despliegue |
-| `log_analytics_workspace_id`, `log_analytics_customer_id`, `action_group_id` | Alertas y consultas de monitoreo (Fases 4 y 5) |
+| `log_analytics_workspace_id`, `log_analytics_customer_id`, `action_group_id` | Alertas y consultas de monitoreo (Fase 4) |
 | `datalake_nombre`, `datalake_dfs_endpoint`, `datalake_contenedores` | Rutas `abfss://` de Bronze, Silver, Gold y operaciones |
 | `key_vault_nombre`, `key_vault_uri` | Lectura de secretos desde Data Factory |
 | `sql_servidor_fqdn`, `sql_base_datos`, `sql_permisos_data_factory` | Conexión a la fuente y permiso de lectura de Data Factory |

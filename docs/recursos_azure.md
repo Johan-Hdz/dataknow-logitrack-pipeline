@@ -17,9 +17,9 @@ La solución crea 34 recursos con Terraform en el entorno `dev` y 4 con el scrip
 | Data Lake | `stdataknowdevcus8u4p` | Storage account (ADLS Gen2) | centralus | Almacenamiento de las capas Medallion en Delta Lake; sin llaves compartidas | `datalake.tf` |
 | Contenedor | `bronze` | Blob container | centralus | Copia cruda de la fuente con columnas de auditoría, particionada por fecha de ingesta | `datalake.tf` |
 | Contenedor | `silver` | Blob container | centralus | Datos limpios, tipados, deduplicados y con PII enmascarada | `datalake.tf` |
-| Contenedor | `gold` | Blob container | centralus | Modelo dimensional, reglas de negocio y KPIs; única capa visible para el Analista | `datalake.tf` |
+| Contenedor | `gold` | Blob container | centralus | Modelo dimensional, reglas de negocio y KPIs | `datalake.tf` |
 | Contenedor | `operaciones` | Blob container | centralus | Logs de ingesta, reportes de calidad, tabla de errores y marcas de agua | `datalake.tf` |
-| Key Vault | `kvdataknowdevcus8u4p` | Key vault | centralus | Gestor de secretos con RBAC (por ejemplo, el webhook de notificaciones de la Fase 4) | `keyvault.tf` |
+| Key Vault | `kvdataknowdevcus8u4p` | Key vault | centralus | Gestor de secretos con RBAC; guarda la clave HMAC con la que Silver seudonimiza los datos personales | `keyvault.tf` |
 | Servidor SQL | `sql-dataknow-dev-cus-8u4p` | SQL server | centralus | Servidor lógico de la fuente; solo autenticación de Entra ID | `sql.tf` |
 | Base de datos | `logitrack_source` | SQL database (General Purpose serverless) | centralus | Fuente relacional del pipeline con las 7 tablas de LogiTrack (2 563 000 filas); se pausa sola tras 60 min | `sql.tf` |
 | Data Factory | `adf-dataknow-dev-cus-8u4p` | Data factory (V2) | centralus | Orquestación: extrae de SQL a Bronze, lanza los notebooks y programa la ejecución diaria a las 02:00 | `compute.tf` |

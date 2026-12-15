@@ -15,7 +15,7 @@ Esquema de las 7 tablas del sistema transaccional de LogiTrack que actúan como 
 | Texto en `NVARCHAR` | Nombres, barrios y comentarios con tildes y ñ |
 | Montos en `DECIMAL` y en COP | Sin errores de redondeo de punto flotante (S-10) |
 | Índice no agrupado sobre `fec_modificacion` en cada tabla | La lectura incremental filtra por esa columna |
-| Esquema `dbo` | Un solo sistema fuente; el control de acceso de la solución se hace en las capas del lago (Fase 5) |
+| Esquema `dbo` | Un solo sistema fuente; el control de acceso de la solución se hace en las capas del lago |
 | El script elimina y vuelve a crear las tablas | La fuente se regenera siempre desde la semilla; el resultado es idéntico en cada ejecución |
 
 Convenciones de la columna **Nulo**: **No** = obligatorio; **Sí (no crítico)** = recibe ≈ 5 % de nulos controlados; **Sí (estructural)** = nulo con significado de negocio (por ejemplo, sin segundo intento); no cuenta como defecto en el reporte de calidad.
