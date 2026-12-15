@@ -1,37 +1,35 @@
 # Databricks notebook source
 # MAGIC %md
-# MAGIC # Pruebas de calidad de datos (paso 3.12)
+# MAGIC # Pruebas de calidad de datos (pasos 3.12 y 4.2)
 # MAGIC
 # MAGIC Nueve verificaciones automatizadas (validaciones propias en PySpark) sobre Silver y Gold.
 # MAGIC Cada ejecución guarda el resultado en `operaciones.pruebas_calidad` con estado `APROBADA` o
 # MAGIC `FALLIDA`, valor observado y umbral. Si alguna falla, el notebook termina con error para que
-# MAGIC la orquestación lo notifique.
+# MAGIC la orquestación lo notifique. Una prueba fallida no se reintenta: con los mismos datos, el
+# MAGIC resultado sería el mismo.
 
 # COMMAND ----------
 
-import uuid
-from datetime import UTC, datetime
+# MAGIC %run ../operacion/utilidades
 
-dbutils.widgets.text("entorno", "dev")
-dbutils.widgets.text("id_lote", "")
-ENTORNO = dbutils.widgets.get("entorno")
-ID_LOTE = dbutils.widgets.get("id_lote") or f"manual-{uuid.uuid4()}"
-CATALOGO = f"logitrack_{ENTORNO}"
-S, G, OPS = f"{CATALOGO}.silver", f"{CATALOGO}.gold", f"{CATALOGO}.operaciones"
-spark.conf.set("spark.sql.session.timeZone", "UTC")
+# COMMAND ----------
 
 PESOS_SCORE = [0.35, 0.20, 0.20, 0.15, 0.10]  # R7
 resultados: list[tuple] = []
 
 
 def prueba(codigo: str, capa: str, descripcion: str, consulta: str, umbral: str, aprobada) -> None:
-    """Ejecuta una consulta de un valor y evalúa la condición de aprobación."""
-    valor = spark.sql(consulta).first()[0]
-    ok = bool(aprobada(valor))
-    resultados.append(
-        (codigo, capa, descripcion, str(valor), umbral, "APROBADA" if ok else "FALLIDA")
-    )
-    print(f"[{'APROBADA' if ok else 'FALLIDA'}] {codigo} {descripcion}: {valor} (umbral {umbral})")
+    """Ejecuta una consulta de un valor y evalúa la condición de aprobación. Si la consulta no se
+    puede ejecutar, esa prueba queda como ERROR y las demás continúan."""
+    try:
+        if SIMULAR_FALLO.lower() == codigo.lower():
+            raise RuntimeError(f"Fallo simulado en {codigo} (parámetro simular_fallo)")
+        valor = spark.sql(consulta).first()[0]
+        estado = "APROBADA" if aprobada(valor) else "FALLIDA"
+    except Exception as error:  # se captura todo: las demás pruebas deben ejecutarse
+        valor, estado = resumir(error, 200), "ERROR"
+    resultados.append((codigo, capa, descripcion, str(valor), umbral, estado))
+    print(f"[{estado}] {codigo} {descripcion}: {valor} (umbral {umbral})")
 
 
 # COMMAND ----------
@@ -144,7 +142,22 @@ if spark.catalog.tableExists(destino):
 df.write.mode("append").saveAsTable(destino)
 display(df.select("prueba", "capa", "descripcion", "valor_observado", "umbral", "resultado"))
 
-fallidas = [r[0] for r in resultados if r[5] == "FALLIDA"]
-if fallidas:
-    raise AssertionError(f"Pruebas de calidad fallidas: {fallidas}")
+# COMMAND ----------
+
+malas = [r for r in resultados if r[5] != "APROBADA"]
+mensaje = " | ".join(f"{r[0]} {r[2]}: {r[3]} (umbral {r[4]}, {r[5]})" for r in malas)
+for r in malas:
+    registrar_fallo("calidad", f"{r[0]} {r[2]}", f"{r[5]}: {r[3]} (umbral {r[4]})")
+publicar_estado(
+    "pruebas_calidad",
+    "ERROR" if malas else "OK",
+    f"Pruebas de calidad no aprobadas: {mensaje}" if malas else "",
+    # Solo vale la pena reintentar si alguna prueba no se pudo ejecutar
+    reintentar=any(r[5] == "ERROR" for r in malas),
+    pruebas=len(resultados),
+    aprobadas=len(resultados) - len(malas),
+    fallidas=len(malas),
+)
+if malas:
+    raise AssertionError(f"Pruebas de calidad no aprobadas: {mensaje}")
 print(f"{len(resultados)} pruebas aprobadas · lote {ID_LOTE}")

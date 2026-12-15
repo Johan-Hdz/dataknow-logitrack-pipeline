@@ -26,6 +26,17 @@ La solución crea 34 recursos con Terraform en el entorno `dev` y 4 con el scrip
 | Workspace de Databricks | `dbw-dataknow-dev-cus` | Azure Databricks service (Premium) | centralus | Transformaciones Silver y Gold con PySpark y Delta; Unity Catalog activo | `compute.tf` |
 | Access Connector | `dbac-dataknow-dev-cus` | Access connector for Azure Databricks | centralus | Identidad administrada con la que Databricks lee Bronze y escribe Silver, Gold y operaciones | `compute.tf` |
 
+## Recursos de la orquestación (Fase 4, entorno dev)
+
+| Recurso | Nombre | Región | Propósito | Archivo |
+| --- | --- | --- | --- | --- |
+| Pipelines de Data Factory | `pl_maestro_logitrack`, `pl_tarea_bronze`, `pl_tarea_databricks` | centralus | DAG diario y tareas con reintentos de espera exponencial | `orquestacion.tf` |
+| Disparador | `tr_diario_0200_bogota` | centralus | Ejecución diaria a las 02:00 `America/Bogota` | `orquestacion.tf` |
+| Conexión de Data Factory | `ls_databricks` | centralus | Lanza los jobs con la identidad administrada | `orquestacion.tf` |
+| Jobs de Databricks (5) | `job_validar_volumen_dev`, `job_silver_dev`, `job_gold_dev`, `job_pruebas_calidad_dev`, `job_resumen_dev` | centralus | Ejecutan los notebooks en cómputo serverless | `orquestacion.tf` |
+| Reglas de alerta (3) | `alr-dataknow-dev-cus-fallo`, `-volumen`, `-resumen` | centralus | Correos de fallo, anomalía de volumen y resumen diario | `monitoreo.tf` |
+| Libro de Azure Monitor | *LogiTrack - Monitoreo del pipeline (dev)* | centralus | Historial de ejecuciones, tareas, registros e intentos | `monitoreo.tf` |
+
 ## Recursos de soporte (entorno dev)
 
 | Recurso | Nombre | Región | Propósito | Archivo |

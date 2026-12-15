@@ -39,7 +39,7 @@ La primera elección fue `southcentralus`, la permitida más cercana a México. 
 | 1 | Generación de datos sintéticos y modelo relacional | Completa — [evidencias](docs/evidencias/fase1/README.md) |
 | 2 | Infraestructura como código | Completa — [evidencias](docs/evidencias/fase2/README.md) |
 | 3 | Pipeline Medallion (Bronze, Silver, Gold) | Completa — [evidencias](docs/evidencias/fase3/README.md) |
-| 4 | Orquestación | Pendiente |
+| 4 | Orquestación | En curso — [diseño](orchestration/README.md) |
 | 5 | Gobierno, seguridad y calidad | Pendiente |
 
 El detalle de cambios está en [CHANGELOG.md](CHANGELOG.md).
@@ -55,7 +55,7 @@ flowchart LR
     BRZ -->|"Unity Catalog<br/>(solo lectura)"| SLV["Silver<br/>Delta · limpieza, HMAC, calidad"]
     SLV --> GLD["Gold<br/>Delta · modelo estrella y KPIs"]
     ADF["Azure Data Factory<br/>diario 02:00 America/Bogota"] -. orquesta .-> BRZ & SLV & GLD
-    DBX["Azure Databricks<br/>nodo único + serverless"] -. procesa .-> SLV & GLD
+    DBX["Azure Databricks<br/>jobs serverless"] -. procesa .-> SLV & GLD
     OPS["operaciones<br/>errores · calidad · logs"] -. registra .- BRZ & SLV & GLD
     KV["Key Vault"] -. secretos .-> ADF & DBX
     MON["Log Analytics + Action Group"] -. alertas .-> ADF
@@ -88,8 +88,8 @@ flowchart LR
 | `data-generation/` | Generador de datos sintéticos y `config.yaml` (volúmenes, fechas, semilla) |
 | `sql/` | DDL de la base fuente `logitrack_source` (T-SQL) |
 | `infra/` | Código Terraform y README de despliegue |
-| `pipelines/` | Bronze (pipeline de Data Factory), Unity Catalog, Silver y Gold (notebooks PySpark y Delta) y pruebas de calidad; ver [`pipelines/README.md`](pipelines/README.md) |
-| `orchestration/` | Definición del pipeline del orquestador |
+| `pipelines/` | Bronze (pipeline de Data Factory), Unity Catalog, Silver y Gold (notebooks PySpark y Delta), pruebas de calidad y notebooks de operación; ver [`pipelines/README.md`](pipelines/README.md) |
+| `orchestration/` | DAG diario de Data Factory, reintentos con espera exponencial y consultas de alertas y tablero; ver [`orchestration/README.md`](orchestration/README.md) |
 | `docs/` | Diagrama ER, arquitectura, catálogo de datos, linaje y evidencias |
 | `tests/` | Pruebas con pytest |
 | `.github/workflows/` | CI con GitHub Actions |
@@ -107,11 +107,11 @@ flowchart LR
 | Calidad de código | Ruff, pytest, pre-commit | Definido |
 | Secretos | Key Vault en la nube; `.env` local ignorado; gitleaks en pre-commit | Definido |
 | IaC | Terraform + `azurerm`, estado en Azure Blob con autenticación de Entra ID | Desplegado (Fase 2) |
-| Procesamiento | Azure Databricks Premium con Unity Catalog: Silver en clúster de nodo único de 4 núcleos (cuota regional: 6 vCPU); Gold y pruebas en cómputo serverless | Desplegado; notebooks en Fase 3 |
+| Procesamiento | Azure Databricks Premium con Unity Catalog: jobs serverless para Silver, Gold y pruebas; clúster de nodo único de 4 núcleos solo para desarrollo (cuota regional: 6 vCPU) | Desplegado (Fases 2 a 4) |
 | Fuente del pipeline | Azure SQL Database serverless, solo Entra ID, mismo DDL; 2 563 000 filas | Desplegada y cargada (Fase 2) |
 | Ingesta Bronze | Data Factory, actividad Copy con identidad administrada, incremental por marca de agua | Fase 3 (completa) |
-| Orquestación | Azure Data Factory | Desplegado (Fase 2); pipeline diario en Fase 4 |
-| Monitoreo y alertas | Log Analytics Workspace, reglas de alerta y Action Group por correo | Fase 4 |
+| Orquestación | Azure Data Factory: `pl_maestro_logitrack`, diario a las 02:00 de Bogotá | Fase 4 |
+| Monitoreo y alertas | Log Analytics, tres reglas de alerta con Action Group por correo (fallo, resumen y volumen) y libro de Azure Monitor | Fase 4 |
 | Calidad de datos | Validaciones propias en PySpark: reglas de Silver (A1 a A11), reporte de calidad por ejecución y 10 pruebas automatizadas (Q1 a Q9) | Fase 3 (completa) |
 | Documentación | Markdown y Mermaid (ER, arquitectura, flujo) | Definido |
 

@@ -1,0 +1,8 @@
+// Resumen de una ejecución completa: lo publica resumen_ejecucion, la última tarea del maestro.
+ADFActivityRun
+| where ActivityName == "Leer_Estado" and Status == "Succeeded"
+| extend e = parse_json(Output).firstRow
+| where tostring(e.tarea) == "resumen_ejecucion" and tostring(e.estado) == "OK"
+| summarize TimeGenerated = min(TimeGenerated), e = take_any(e) by Lote = tostring(e.id_lote)
+| extend Ejecucion = strcat(format_datetime(todatetime(e.fin_utc) - 5h, "yyyy-MM-dd HH:mm"), " (Bogota), lote ", Lote)
+| project TimeGenerated, Ejecucion, Registros = tostring(e.registros), Duracion = tostring(e.duracion_total), Rechazados = tostring(e.rechazados), Pruebas = tostring(e.pruebas), Alertas_calidad = strcat(tostring(e.alertas_calidad), " (volumen: ", tostring(e.volumen), ")")

@@ -7,6 +7,7 @@ Código de las tres capas de la arquitectura Medallion:
 - [`silver/`](silver/README.md) (PySpark y Delta Lake en Databricks): limpieza, tipado, deduplicación, integridad referencial, enmascaramiento y reporte de calidad.
 - [`gold/`](gold/README.md) (PySpark y Delta Lake en Databricks): modelo en estrella, reglas de negocio, agregaciones y KPIs ejecutivos.
 
+- [`operacion/`](operacion/README.md): código común, validación de volúmenes y resumen de la ejecución (Fase 4).
 - [`calidad/`](calidad/README.md): nueve pruebas automatizadas de calidad sobre Silver y Gold.
 
-Estado: Fase 3 completa (Bronze, Silver, Gold y pruebas de calidad). Evidencias en [`docs/evidencias/fase3/`](../docs/evidencias/fase3/README.md). La orquestación diaria es la Fase 4.
+Estado: Fase 3 completa (Bronze, Silver, Gold y pruebas de calidad). Evidencias en [`docs/evidencias/fase3/`](../docs/evidencias/fase3/README.md). La orquestación diaria está en [`orchestration/`](../orchestration/README.md).

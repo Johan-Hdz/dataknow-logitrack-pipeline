@@ -152,10 +152,27 @@ output "data_factory_datasets" {
 }
 
 output "data_factory_pipelines" {
-  description = "Pipelines de Data Factory (paso 3.4)."
+  description = "Pipelines de Data Factory (pasos 3.4 y 4.4)."
   value = {
-    bronze = azapi_resource.pipeline_bronze.name
+    bronze  = azapi_resource.pipeline_bronze.name
+    tareas  = [for p in azapi_resource.pipelines_tarea : p.name]
+    maestro = try(azapi_resource.pipeline_maestro[0].name, null)
   }
+}
+
+output "databricks_jobs" {
+  description = "Id de los jobs de Databricks que ejecuta Data Factory (paso 4.3)."
+  value       = { for nombre, job in databricks_job.pipeline : nombre => job.id }
+}
+
+output "data_factory_client_id" {
+  description = "Client id de la identidad administrada de Data Factory: con él aparece en Databricks (columna Run as de los jobs)."
+  value       = data.azapi_resource.identidad_data_factory.output.properties.clientId
+}
+
+output "tablero_monitoreo" {
+  description = "Libro de Azure Monitor con el historial de ejecuciones (Portal → Monitor → Libros)."
+  value       = azurerm_application_insights_workbook.pipeline.display_name
 }
 
 output "unity_catalog" {

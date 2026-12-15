@@ -1,0 +1,16 @@
+// Fallo definitivo de una tarea (reintentos agotados) o del pipeline maestro por otra causa.
+// Cada intento fallido no genera alerta: solo la actividad Fallar_Tarea, que se ejecuta al final.
+let tareas = ADFActivityRun
+| where ActivityName == "Fallar_Tarea" and Status == "Failed"
+| extend Detalle = iff(isempty(ErrorMessage), tostring(parse_json(Error).message), ErrorMessage)
+| parse Detalle with * "[dag=" DAG "][capa=" Capa "][tarea=" Tarea "][lote=" Lote "][intentos=" Intentos "] " Mensaje
+| where isnotempty(Lote)
+| project Momento = coalesce(End, TimeGenerated), DAG, Capa, Tarea, Lote, Mensaje = strcat(Mensaje, " (intentos: ", Intentos, ")");
+let otros = ADFPipelineRun
+| where PipelineName == "pl_maestro_logitrack" and Status in ("Failed", "Cancelled")
+| join kind=leftanti (tareas | distinct Lote) on $left.RunId == $right.Lote
+| project Momento = coalesce(End, TimeGenerated), DAG = PipelineName, Capa = "-", Tarea = "-", Lote = RunId, Mensaje = strcat(Status, ": ", ErrorMessage);
+union tareas, otros
+| summarize Momento = min(Momento), Mensaje_error = take_any(substring(Mensaje, 0, 500)) by DAG, Capa, Tarea, Lote
+| extend Fecha_hora_fallo = strcat(format_datetime(Momento - 5h, "yyyy-MM-dd HH:mm:ss"), " (Bogota)")
+| project TimeGenerated = Momento, DAG, Capa, Tarea, Fecha_hora_fallo, Mensaje_error, Lote

@@ -6,6 +6,30 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Unreleased]
 
+Autor: Joahan Hernández Granados
+
+### Added
+
+- 2026-12-15: `orchestration/`: DAG `pl_maestro_logitrack` (Bronze → validación de volúmenes → Silver → Gold → pruebas → resumen) y pipelines `pl_tarea_bronze` y `pl_tarea_databricks` con 3 reintentos y espera exponencial; generados por `generar_pipelines.py`.
+- 2026-12-15: `infra/orquestacion.tf`: identidad de Data Factory en Databricks con permisos mínimos de Unity Catalog, cinco jobs serverless con tiempo máximo, conexión `ls_databricks`, pipelines y disparador diario a las 02:00 de Bogotá.
+- 2026-12-15: `infra/monitoreo.tf`: alertas por correo de fallo, resumen diario y anomalía de volumen, y libro de Azure Monitor con el historial de ejecuciones.
+- 2026-12-15: `pipelines/operacion/`: utilidades comunes, `validar_volumen` (conciliación y ±30 % contra las últimas 7 ejecuciones) y `resumen_ejecucion`; tablas `control_volumen` y `ejecuciones_pipeline`.
+- 2026-12-15: `tests/test_orquestacion.py`: dependencias del DAG, espera exponencial, parámetros, tiempos máximos y datos de las alertas.
+
+### Changed
+
+- 2026-12-15: Silver y Gold ejecutan una tarea por tabla: un fallo se registra, omite solo lo que depende de él y no detiene lo demás. Un reintento del mismo lote no repite las tablas de Silver terminadas.
+- 2026-12-15: Silver etiqueta cada fila en una sola pasada y usa una tabla intermedia en vez de `.cache()`: corre en cómputo serverless.
+- 2026-12-15: `pl_bronze_ingesta`: `Reactivar_Fuente` despierta la base en pausa; `Consultar_Ventana` y `Copiar_a_Bronze` ya no reintentan por su cuenta (repetían errores no transitorios), lo hace el orquestador; los logs guardan el lote del maestro.
+
+### Fixed
+
+- 2026-12-15: `fact_rutas` elegía al azar la zona de la ruta en caso de empate, y dos ejecuciones sobre los mismos datos podían diferir; ahora gana la zona de menor id.
+
+### Security
+
+- 2026-12-15: Un reproceso (A2) en una tabla con PII habría llegado a la tabla de errores sin seudonimizar; ahora la PII se trata antes de cualquier registro. No ocurrió en los datos cargados: A2 solo existe en `TMS_ENVIOS`.
+
 ## [0.4.0] - 2026-12-14 — Fase 3 completa
 
 Autor: Joahan Hernández Granados

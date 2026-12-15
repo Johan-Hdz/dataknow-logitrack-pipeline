@@ -1,6 +1,6 @@
 # Pruebas de calidad de datos
 
-Notebook `pruebas_calidad.py`, desplegado en `/Shared/dataknow/calidad/pruebas_calidad`. Validaciones propias en PySpark (el enunciado las acepta) para no agregar dependencias a un clúster de nodo único. Guarda cada ejecución en `operaciones.pruebas_calidad` y termina con error si alguna falla.
+Notebook `pruebas_calidad.py`, desplegado en `/Shared/dataknow/calidad/pruebas_calidad`. Validaciones propias en PySpark (el enunciado las acepta) para no agregar dependencias a un clúster de nodo único. Guarda cada ejecución en `operaciones.pruebas_calidad` y termina con error si alguna falla. Una prueba que no se puede ejecutar queda como `ERROR` sin detener las demás.
 
 | Prueba | Capa | Verificación | Umbral |
 | --- | --- | --- | --- |

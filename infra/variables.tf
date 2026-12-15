@@ -210,3 +210,22 @@ variable "unity_catalog_habilitado" {
   type        = bool
   default     = true
 }
+
+# --- Fase 4: orquestación y alertas ---
+
+variable "disparador_activo" {
+  description = "Si el disparador diario de las 02:00 (America/Bogota) queda iniciado. false lo detiene sin borrarlo."
+  type        = bool
+  default     = true
+}
+
+variable "alertas_frecuencia" {
+  description = "Cada cuánto evalúa Azure Monitor las reglas de correo (duración ISO 8601). Más frecuente = aviso más rápido y mayor costo."
+  type        = string
+  default     = "PT5M"
+
+  validation {
+    condition     = contains(["PT5M", "PT10M", "PT15M", "PT30M"], var.alertas_frecuencia)
+    error_message = "Valores válidos: PT5M, PT10M, PT15M o PT30M."
+  }
+}

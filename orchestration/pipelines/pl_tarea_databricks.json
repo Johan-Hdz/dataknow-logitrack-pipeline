@@ -1,0 +1,307 @@
+{
+    "name": "pl_tarea_databricks",
+    "properties": {
+        "description": "Ejecuta un job de Databricks con hasta 3 reintentos y espera exponencial, y lee el estado que deja el notebook en operaciones/estado_tareas/ para reportar el error real.",
+        "folder": {
+            "name": "orquestacion"
+        },
+        "annotations": [
+            "fase4",
+            "orquestacion"
+        ],
+        "parameters": {
+            "capa": {
+                "type": "string"
+            },
+            "tarea": {
+                "type": "string"
+            },
+            "id_lote": {
+                "type": "string"
+            },
+            "esperas_s": {
+                "type": "array",
+                "defaultValue": [
+                    60,
+                    120,
+                    240
+                ]
+            },
+            "job_id": {
+                "type": "string"
+            },
+            "inicio_utc": {
+                "type": "string",
+                "defaultValue": "-"
+            },
+            "simular_fallo": {
+                "type": "string",
+                "defaultValue": "-"
+            }
+        },
+        "variables": {
+            "intentos": {
+                "type": "Array"
+            },
+            "resultado": {
+                "type": "String"
+            },
+            "detalle": {
+                "type": "String"
+            }
+        },
+        "activities": [
+            {
+                "name": "Reintentar_Con_Espera",
+                "type": "Until",
+                "dependsOn": [],
+                "userProperties": [],
+                "typeProperties": {
+                    "expression": {
+                        "value": "@or(not(equals(variables('resultado'), 'ERROR')), greater(length(variables('intentos')), length(pipeline().parameters.esperas_s)))",
+                        "type": "Expression"
+                    },
+                    "timeout": "0.06:00:00",
+                    "activities": [
+                        {
+                            "name": "Ejecutar_Job",
+                            "type": "DatabricksJob",
+                            "dependsOn": [],
+                            "policy": {
+                                "timeout": "0.01:15:00",
+                                "retry": 0,
+                                "retryIntervalInSeconds": 30,
+                                "secureOutput": false,
+                                "secureInput": false
+                            },
+                            "userProperties": [
+                                {
+                                    "name": "capa",
+                                    "value": {
+                                        "value": "@pipeline().parameters.capa",
+                                        "type": "Expression"
+                                    }
+                                },
+                                {
+                                    "name": "tarea",
+                                    "value": {
+                                        "value": "@pipeline().parameters.tarea",
+                                        "type": "Expression"
+                                    }
+                                },
+                                {
+                                    "name": "id_lote",
+                                    "value": {
+                                        "value": "@pipeline().parameters.id_lote",
+                                        "type": "Expression"
+                                    }
+                                }
+                            ],
+                            "typeProperties": {
+                                "jobId": {
+                                    "value": "@pipeline().parameters.job_id",
+                                    "type": "Expression"
+                                },
+                                "jobParameters": {
+                                    "id_lote": {
+                                        "value": "@pipeline().parameters.id_lote",
+                                        "type": "Expression"
+                                    },
+                                    "inicio_utc": {
+                                        "value": "@pipeline().parameters.inicio_utc",
+                                        "type": "Expression"
+                                    },
+                                    "simular_fallo": {
+                                        "value": "@pipeline().parameters.simular_fallo",
+                                        "type": "Expression"
+                                    }
+                                }
+                            },
+                            "linkedServiceName": {
+                                "referenceName": "ls_databricks",
+                                "type": "LinkedServiceReference"
+                            }
+                        },
+                        {
+                            "name": "Leer_Estado",
+                            "type": "Lookup",
+                            "dependsOn": [
+                                {
+                                    "activity": "Ejecutar_Job",
+                                    "dependencyConditions": [
+                                        "Completed"
+                                    ]
+                                }
+                            ],
+                            "policy": {
+                                "timeout": "0.00:05:00",
+                                "retry": 1,
+                                "retryIntervalInSeconds": 15,
+                                "secureOutput": false,
+                                "secureInput": false
+                            },
+                            "userProperties": [
+                                {
+                                    "name": "tarea",
+                                    "value": {
+                                        "value": "@pipeline().parameters.tarea",
+                                        "type": "Expression"
+                                    }
+                                }
+                            ],
+                            "typeProperties": {
+                                "source": {
+                                    "type": "JsonSource",
+                                    "storeSettings": {
+                                        "type": "AzureBlobFSReadSettings",
+                                        "recursive": false,
+                                        "enablePartitionDiscovery": false
+                                    },
+                                    "formatSettings": {
+                                        "type": "JsonReadSettings"
+                                    }
+                                },
+                                "dataset": {
+                                    "referenceName": "ds_operaciones_json",
+                                    "type": "DatasetReference",
+                                    "parameters": {
+                                        "carpeta": {
+                                            "value": "@concat('estado_tareas/', pipeline().parameters.id_lote)",
+                                            "type": "Expression"
+                                        },
+                                        "archivo": {
+                                            "value": "@concat(pipeline().parameters.tarea, '.json')",
+                                            "type": "Expression"
+                                        }
+                                    }
+                                },
+                                "firstRowOnly": true
+                            }
+                        },
+                        {
+                            "name": "Guardar_Resultado",
+                            "type": "SetVariable",
+                            "dependsOn": [
+                                {
+                                    "activity": "Leer_Estado",
+                                    "dependencyConditions": [
+                                        "Completed"
+                                    ]
+                                }
+                            ],
+                            "userProperties": [],
+                            "policy": {
+                                "secureOutput": false,
+                                "secureInput": false
+                            },
+                            "typeProperties": {
+                                "variableName": "resultado",
+                                "value": {
+                                    "value": "@if(equals(activity('Ejecutar_Job').Status, 'Succeeded'), 'OK', if(equals(coalesce(activity('Leer_Estado')?.output?.firstRow?.reintentable, 'SI'), 'NO'), 'ERROR_DEFINITIVO', 'ERROR'))",
+                                    "type": "Expression"
+                                }
+                            }
+                        },
+                        {
+                            "name": "Guardar_Detalle",
+                            "type": "SetVariable",
+                            "dependsOn": [
+                                {
+                                    "activity": "Guardar_Resultado",
+                                    "dependencyConditions": [
+                                        "Completed"
+                                    ]
+                                }
+                            ],
+                            "userProperties": [],
+                            "policy": {
+                                "secureOutput": false,
+                                "secureInput": false
+                            },
+                            "typeProperties": {
+                                "variableName": "detalle",
+                                "value": {
+                                    "value": "@if(equals(activity('Ejecutar_Job').Status, 'Succeeded'), '', coalesce(activity('Leer_Estado')?.output?.firstRow?.mensaje, activity('Ejecutar_Job')?.error?.message, 'sin detalle'))",
+                                    "type": "Expression"
+                                }
+                            }
+                        },
+                        {
+                            "name": "Contar_Intento",
+                            "type": "AppendVariable",
+                            "dependsOn": [
+                                {
+                                    "activity": "Guardar_Detalle",
+                                    "dependencyConditions": [
+                                        "Completed"
+                                    ]
+                                }
+                            ],
+                            "userProperties": [],
+                            "typeProperties": {
+                                "variableName": "intentos",
+                                "value": {
+                                    "value": "@concat(utcNow(), ' ', variables('resultado'))",
+                                    "type": "Expression"
+                                }
+                            }
+                        },
+                        {
+                            "name": "Espera_Exponencial",
+                            "type": "Wait",
+                            "dependsOn": [
+                                {
+                                    "activity": "Contar_Intento",
+                                    "dependencyConditions": [
+                                        "Succeeded"
+                                    ]
+                                }
+                            ],
+                            "userProperties": [],
+                            "typeProperties": {
+                                "waitTimeInSeconds": {
+                                    "value": "@if(or(not(equals(variables('resultado'), 'ERROR')), greater(length(variables('intentos')), length(pipeline().parameters.esperas_s))), 1, pipeline().parameters.esperas_s[min(sub(length(variables('intentos')), 1), sub(length(pipeline().parameters.esperas_s), 1))])",
+                                    "type": "Expression"
+                                }
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "name": "Si_Fallo",
+                "type": "IfCondition",
+                "dependsOn": [
+                    {
+                        "activity": "Reintentar_Con_Espera",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "userProperties": [],
+                "typeProperties": {
+                    "expression": {
+                        "value": "@not(equals(variables('resultado'), 'OK'))",
+                        "type": "Expression"
+                    },
+                    "ifTrueActivities": [
+                        {
+                            "name": "Fallar_Tarea",
+                            "type": "Fail",
+                            "dependsOn": [],
+                            "userProperties": [],
+                            "typeProperties": {
+                                "message": {
+                                    "value": "@concat('[dag=pl_maestro_logitrack][capa=', pipeline().parameters.capa, '][tarea=', pipeline().parameters.tarea, '][lote=', pipeline().parameters.id_lote, '][intentos=', string(length(variables('intentos'))), '] ', substring(variables('detalle'), 0, min(length(variables('detalle')), 900)))",
+                                    "type": "Expression"
+                                },
+                                "errorCode": "TAREA_FALLIDA"
+                            }
+                        }
+                    ]
+                }
+            }
+        ]
+    }
+}

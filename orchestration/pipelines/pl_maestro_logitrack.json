@@ -1,0 +1,308 @@
+{
+    "name": "pl_maestro_logitrack",
+    "properties": {
+        "description": "DAG diario de LogiTrack: Bronze → validación de volúmenes → Silver → Gold → pruebas de calidad → resumen. Cada tarea inicia solo si la anterior terminó bien. Programado a las 02:00 America/Bogota. Generado por orchestration/generar_pipelines.py.",
+        "folder": {
+            "name": "orquestacion"
+        },
+        "annotations": [
+            "fase4",
+            "orquestacion"
+        ],
+        "concurrency": 1,
+        "parameters": {
+            "tablas": {
+                "type": "array",
+                "defaultValue": [
+                    {
+                        "tabla": "TMS_ENVIOS"
+                    },
+                    {
+                        "tabla": "CAL_DESTINATARIOS"
+                    },
+                    {
+                        "tabla": "DIR_NOVEDADES"
+                    },
+                    {
+                        "tabla": "GPS_RUTAS"
+                    },
+                    {
+                        "tabla": "OPE_CONDUCTORES"
+                    },
+                    {
+                        "tabla": "GEO_ZONAS"
+                    },
+                    {
+                        "tabla": "CLI_REMITENTES"
+                    }
+                ]
+            },
+            "simular_fallo": {
+                "type": "string",
+                "defaultValue": "-"
+            },
+            "esperas_s": {
+                "type": "array",
+                "defaultValue": [
+                    60,
+                    120,
+                    240
+                ]
+            }
+        },
+        "activities": [
+            {
+                "name": "Bronze",
+                "type": "ExecutePipeline",
+                "dependsOn": [],
+                "policy": {
+                    "secureInput": false
+                },
+                "userProperties": [],
+                "typeProperties": {
+                    "pipeline": {
+                        "referenceName": "pl_tarea_bronze",
+                        "type": "PipelineReference"
+                    },
+                    "waitOnCompletion": true,
+                    "parameters": {
+                        "id_lote": {
+                            "value": "@pipeline().RunId",
+                            "type": "Expression"
+                        },
+                        "esperas_s": {
+                            "value": "@pipeline().parameters.esperas_s",
+                            "type": "Expression"
+                        },
+                        "capa": "bronze",
+                        "tarea": "pl_bronze_ingesta",
+                        "tablas": {
+                            "value": "@pipeline().parameters.tablas",
+                            "type": "Expression"
+                        }
+                    }
+                }
+            },
+            {
+                "name": "Validar_Volumen",
+                "type": "ExecutePipeline",
+                "dependsOn": [
+                    {
+                        "activity": "Bronze",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "policy": {
+                    "secureInput": false
+                },
+                "userProperties": [],
+                "typeProperties": {
+                    "pipeline": {
+                        "referenceName": "pl_tarea_databricks",
+                        "type": "PipelineReference"
+                    },
+                    "waitOnCompletion": true,
+                    "parameters": {
+                        "id_lote": {
+                            "value": "@pipeline().RunId",
+                            "type": "Expression"
+                        },
+                        "esperas_s": {
+                            "value": "@pipeline().parameters.esperas_s",
+                            "type": "Expression"
+                        },
+                        "capa": "bronze",
+                        "tarea": "validar_volumen",
+                        "job_id": "${job_validar_volumen}",
+                        "inicio_utc": {
+                            "value": "@formatDateTime(pipeline().TriggerTime, 'yyyy-MM-ddTHH:mm:ss')",
+                            "type": "Expression"
+                        },
+                        "simular_fallo": {
+                            "value": "@pipeline().parameters.simular_fallo",
+                            "type": "Expression"
+                        }
+                    }
+                }
+            },
+            {
+                "name": "Silver",
+                "type": "ExecutePipeline",
+                "dependsOn": [
+                    {
+                        "activity": "Validar_Volumen",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "policy": {
+                    "secureInput": false
+                },
+                "userProperties": [],
+                "typeProperties": {
+                    "pipeline": {
+                        "referenceName": "pl_tarea_databricks",
+                        "type": "PipelineReference"
+                    },
+                    "waitOnCompletion": true,
+                    "parameters": {
+                        "id_lote": {
+                            "value": "@pipeline().RunId",
+                            "type": "Expression"
+                        },
+                        "esperas_s": {
+                            "value": "@pipeline().parameters.esperas_s",
+                            "type": "Expression"
+                        },
+                        "capa": "silver",
+                        "tarea": "silver_transformar",
+                        "job_id": "${job_silver}",
+                        "inicio_utc": {
+                            "value": "@formatDateTime(pipeline().TriggerTime, 'yyyy-MM-ddTHH:mm:ss')",
+                            "type": "Expression"
+                        },
+                        "simular_fallo": {
+                            "value": "@pipeline().parameters.simular_fallo",
+                            "type": "Expression"
+                        }
+                    }
+                }
+            },
+            {
+                "name": "Gold",
+                "type": "ExecutePipeline",
+                "dependsOn": [
+                    {
+                        "activity": "Silver",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "policy": {
+                    "secureInput": false
+                },
+                "userProperties": [],
+                "typeProperties": {
+                    "pipeline": {
+                        "referenceName": "pl_tarea_databricks",
+                        "type": "PipelineReference"
+                    },
+                    "waitOnCompletion": true,
+                    "parameters": {
+                        "id_lote": {
+                            "value": "@pipeline().RunId",
+                            "type": "Expression"
+                        },
+                        "esperas_s": {
+                            "value": "@pipeline().parameters.esperas_s",
+                            "type": "Expression"
+                        },
+                        "capa": "gold",
+                        "tarea": "gold_transformar",
+                        "job_id": "${job_gold}",
+                        "inicio_utc": {
+                            "value": "@formatDateTime(pipeline().TriggerTime, 'yyyy-MM-ddTHH:mm:ss')",
+                            "type": "Expression"
+                        },
+                        "simular_fallo": {
+                            "value": "@pipeline().parameters.simular_fallo",
+                            "type": "Expression"
+                        }
+                    }
+                }
+            },
+            {
+                "name": "Pruebas_Calidad",
+                "type": "ExecutePipeline",
+                "dependsOn": [
+                    {
+                        "activity": "Gold",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "policy": {
+                    "secureInput": false
+                },
+                "userProperties": [],
+                "typeProperties": {
+                    "pipeline": {
+                        "referenceName": "pl_tarea_databricks",
+                        "type": "PipelineReference"
+                    },
+                    "waitOnCompletion": true,
+                    "parameters": {
+                        "id_lote": {
+                            "value": "@pipeline().RunId",
+                            "type": "Expression"
+                        },
+                        "esperas_s": {
+                            "value": "@pipeline().parameters.esperas_s",
+                            "type": "Expression"
+                        },
+                        "capa": "calidad",
+                        "tarea": "pruebas_calidad",
+                        "job_id": "${job_pruebas_calidad}",
+                        "inicio_utc": {
+                            "value": "@formatDateTime(pipeline().TriggerTime, 'yyyy-MM-ddTHH:mm:ss')",
+                            "type": "Expression"
+                        },
+                        "simular_fallo": {
+                            "value": "@pipeline().parameters.simular_fallo",
+                            "type": "Expression"
+                        }
+                    }
+                }
+            },
+            {
+                "name": "Resumen_Diario",
+                "type": "ExecutePipeline",
+                "dependsOn": [
+                    {
+                        "activity": "Pruebas_Calidad",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "policy": {
+                    "secureInput": false
+                },
+                "userProperties": [],
+                "typeProperties": {
+                    "pipeline": {
+                        "referenceName": "pl_tarea_databricks",
+                        "type": "PipelineReference"
+                    },
+                    "waitOnCompletion": true,
+                    "parameters": {
+                        "id_lote": {
+                            "value": "@pipeline().RunId",
+                            "type": "Expression"
+                        },
+                        "esperas_s": {
+                            "value": "@pipeline().parameters.esperas_s",
+                            "type": "Expression"
+                        },
+                        "capa": "operacion",
+                        "tarea": "resumen_ejecucion",
+                        "job_id": "${job_resumen}",
+                        "inicio_utc": {
+                            "value": "@formatDateTime(pipeline().TriggerTime, 'yyyy-MM-ddTHH:mm:ss')",
+                            "type": "Expression"
+                        },
+                        "simular_fallo": {
+                            "value": "@pipeline().parameters.simular_fallo",
+                            "type": "Expression"
+                        }
+                    }
+                }
+            }
+        ]
+    }
+}

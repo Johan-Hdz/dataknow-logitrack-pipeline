@@ -1,6 +1,6 @@
 # Databricks notebook source
 # MAGIC %md
-# MAGIC # Gold — modelo dimensional, reglas de negocio y KPIs (pasos 3.10 y 3.11)
+# MAGIC # Gold — modelo dimensional, reglas de negocio y KPIs (pasos 3.10, 3.11 y 4.2)
 # MAGIC
 # MAGIC Lee `logitrack_<entorno>.silver` y construye `logitrack_<entorno>.gold`:
 # MAGIC
@@ -14,23 +14,18 @@
 # MAGIC
 # MAGIC Idempotente: cada tabla se reemplaza completa (`CREATE OR REPLACE`). Optimización: hechos
 # MAGIC grandes particionados por mes con Z-ORDER; el resto con clustering líquido.
+# MAGIC
+# MAGIC **Una tarea por tabla:** las dependencias se leen de la propia consulta (qué tablas de Gold
+# MAGIC usa). Si una falla, se registra en `err_pipeline`, se omiten solo las que dependen de ella y
+# MAGIC el notebook termina en error al final.
 
 # COMMAND ----------
 
-import uuid
-from datetime import UTC, datetime
+# MAGIC %run ../operacion/utilidades
 
-dbutils.widgets.text("entorno", "dev")
-dbutils.widgets.text("id_lote", "")
-
-ENTORNO = dbutils.widgets.get("entorno")
-ID_LOTE = dbutils.widgets.get("id_lote") or f"manual-{uuid.uuid4()}"
-CATALOGO = f"logitrack_{ENTORNO}"
-S, G = f"{CATALOGO}.silver", f"{CATALOGO}.gold"
-INICIO = datetime.now(UTC)
+# COMMAND ----------
 
 # Mismo criterio que Silver: marcas de tiempo de negocio en TIMESTAMP_NTZ (hora de Bogotá)
-spark.conf.set("spark.sql.session.timeZone", "UTC")
 HOY = "to_date(from_utc_timestamp(current_timestamp(), 'America/Bogota'))"
 
 # Parámetros de negocio (Sprint 1, reglas R7 a R9)
@@ -42,23 +37,43 @@ MIN_ENVIOS_ATRIBUIBLE = 30  # R9
 BENCHMARK_FALLO_PCT = 8.0  # benchmark del sector (enunciado)
 
 tablas_creadas: list[tuple] = []
+tareas = Ejecutor("gold")
 
 
-def crear(nombre: str, consulta: str, comentario: str, particion=None, cluster=None, zorder=None):
-    """CREATE OR REPLACE con particionamiento o clustering líquido; Z-ORDER opcional."""
-    opciones = f"PARTITIONED BY ({particion})" if particion else ""
-    if cluster:
-        opciones = f"CLUSTER BY ({cluster})"
-    spark.sql(f"""
-        CREATE OR REPLACE TABLE {G}.{nombre} {opciones}
-        COMMENT '{comentario}'
-        AS {consulta}
-    """)
-    if zorder:
-        spark.sql(f"OPTIMIZE {G}.{nombre} ZORDER BY ({zorder})")
-    filas = spark.table(f"{G}.{nombre}").count()
-    tablas_creadas.append((nombre, filas, particion or cluster or "-", comentario))
-    print(f"{nombre}: {filas:,} filas")
+def crear(
+    nombre: str,
+    consulta: str,
+    comentario: str,
+    particion=None,
+    cluster=None,
+    zorder=None,
+    antes=None,
+    depende=(),
+):
+    """CREATE OR REPLACE con particionamiento o clustering líquido; Z-ORDER opcional.
+    `antes` prepara vistas que usa la consulta; `depende` agrega dependencias que no aparecen en
+    ella de forma directa."""
+
+    def tarea() -> None:
+        if antes:
+            antes()
+        opciones = f"PARTITIONED BY ({particion})" if particion else ""
+        if cluster:
+            opciones = f"CLUSTER BY ({cluster})"
+        spark.sql(f"""
+            CREATE OR REPLACE TABLE {G}.{nombre} {opciones}
+            COMMENT '{comentario}'
+            AS {consulta}
+        """)
+        if zorder:
+            spark.sql(f"OPTIMIZE {G}.{nombre} ZORDER BY ({zorder})")
+        filas = spark.table(f"{G}.{nombre}").count()
+        tablas_creadas.append((nombre, filas, particion or cluster or "-", comentario))
+        print(f"{nombre}: {filas:,} filas")
+
+    # Tablas de Gold que lee la consulta: catalogo.gold.<tabla>
+    leidas = set(re.findall(rf"{re.escape(G)}\.(\w+)", consulta)) - {nombre}
+    tareas.ejecutar(nombre, tarea, sorted(leidas | set(depende)))
 
 
 # COMMAND ----------
@@ -191,11 +206,13 @@ crear(
 # COMMAND ----------
 
 # La zona de la ruta es la zona destino más frecuente de los envíos del conductor ese día
+# (en un empate, la de menor id: sin desempate, dos ejecuciones podían dar zonas distintas)
 crear(
     "fact_rutas",
     f"""
     WITH zona_dia AS (
-        SELECT cond_id, fecha_operacion, max_by(id_zona_destino, n) AS zona_ruta
+        SELECT cond_id, fecha_operacion,
+               max_by(id_zona_destino, struct(n, -id_zona_destino)) AS zona_ruta
         FROM (SELECT cond_id, fecha_operacion, id_zona_destino, count(*) AS n
               FROM {G}.fact_envios WHERE fecha_operacion IS NOT NULL
               GROUP BY cond_id, fecha_operacion, id_zona_destino)
@@ -304,59 +321,63 @@ crear(
 
 # COMMAND ----------
 
-spark.sql(f"""
-CREATE OR REPLACE TEMP VIEW eventos AS
-WITH dev AS (
-    SELECT id_envio, max(fec_novedad) AS ts_dev
-    FROM {S}.dir_novedades WHERE es_devolucion GROUP BY id_envio
-),
-ev AS (
-    SELECT id_envio, 'RECEPCION' AS tipo_evento, 1 AS orden, ts_recepcion AS ts_evento,
-           CAST(NULL AS STRING) AS detalle FROM {G}.fact_envios
-    UNION ALL
-    SELECT id_envio, 'INTENTO_FALLIDO', 2, ts_intento1, motivo_fallo_desc
-    FROM {G}.fact_envios WHERE resultado_intento1 = 'Fallido'
-    UNION ALL
-    SELECT id_envio, 'INTENTO_FALLIDO', 2, ts_intento2, motivo_fallo_desc
-    FROM {G}.fact_envios WHERE resultado_intento2 = 'Fallido'
-    UNION ALL
-    SELECT n.id_envio, 'NOVEDAD', 3, n.fec_novedad, n.tip_novedad_desc
-    FROM {S}.dir_novedades n
-    UNION ALL
-    SELECT id_envio, 'ENTREGA', 4, fec_entrega_real, CAST(NULL AS STRING)
-    FROM {G}.fact_envios WHERE ind_entregado
-    UNION ALL
-    SELECT f.id_envio, 'DEVOLUCION_REMITENTE', 5,
-           coalesce(dev.ts_dev, greatest(f.ts_intento1, f.ts_intento2)), CAST(NULL AS STRING)
-    FROM {G}.fact_envios f LEFT JOIN dev USING (id_envio)
-    WHERE f.estado_final = 'Devuelto al remitente'
-)
-SELECT ev.*, f.ts_recepcion, f.anio_mes
-FROM ev JOIN {G}.fact_envios f USING (id_envio)
-""")
 
-# R10: un evento sin marca de tiempo o anterior a la recepción va a la tabla de errores
-invalidos = spark.sql("""
-    SELECT * FROM eventos
-    WHERE tipo_evento <> 'RECEPCION' AND (ts_evento IS NULL OR ts_evento < ts_recepcion)
-""")
-n_invalidos = invalidos.count()
-if n_invalidos:
-    invalidos.createOrReplaceTempView("eventos_invalidos")
+def preparar_eventos() -> None:
+    """Vista con todos los eventos; los inválidos van a la tabla de errores (R10)."""
     spark.sql(f"""
-        DELETE FROM {CATALOGO}.operaciones.err_pipeline
-        WHERE capa = 'gold' AND id_lote = '{ID_LOTE}'
+    CREATE OR REPLACE TEMP VIEW eventos AS
+    WITH dev AS (
+        SELECT id_envio, max(fec_novedad) AS ts_dev
+        FROM {S}.dir_novedades WHERE es_devolucion GROUP BY id_envio
+    ),
+    ev AS (
+        SELECT id_envio, 'RECEPCION' AS tipo_evento, 1 AS orden, ts_recepcion AS ts_evento,
+               CAST(NULL AS STRING) AS detalle FROM {G}.fact_envios
+        UNION ALL
+        SELECT id_envio, 'INTENTO_FALLIDO', 2, ts_intento1, motivo_fallo_desc
+        FROM {G}.fact_envios WHERE resultado_intento1 = 'Fallido'
+        UNION ALL
+        SELECT id_envio, 'INTENTO_FALLIDO', 2, ts_intento2, motivo_fallo_desc
+        FROM {G}.fact_envios WHERE resultado_intento2 = 'Fallido'
+        UNION ALL
+        SELECT n.id_envio, 'NOVEDAD', 3, n.fec_novedad, n.tip_novedad_desc
+        FROM {S}.dir_novedades n
+        UNION ALL
+        SELECT id_envio, 'ENTREGA', 4, fec_entrega_real, CAST(NULL AS STRING)
+        FROM {G}.fact_envios WHERE ind_entregado
+        UNION ALL
+        SELECT f.id_envio, 'DEVOLUCION_REMITENTE', 5,
+               coalesce(dev.ts_dev, greatest(f.ts_intento1, f.ts_intento2)), CAST(NULL AS STRING)
+        FROM {G}.fact_envios f LEFT JOIN dev USING (id_envio)
+        WHERE f.estado_final = 'Devuelto al remitente'
+    )
+    SELECT ev.*, f.ts_recepcion, f.anio_mes
+    FROM ev JOIN {G}.fact_envios f USING (id_envio)
     """)
-    spark.sql(f"""
-        INSERT INTO {CATALOGO}.operaciones.err_pipeline
-        SELECT '{ID_LOTE}', 'gold', 'fact_trazabilidad_envio',
-               concat_ws('|', CAST(id_envio AS STRING), tipo_evento), 'R10',
-               'Evento sin marca de tiempo o anterior a la recepción',
-               to_json(struct(id_envio, tipo_evento, ts_evento, ts_recepcion, detalle)),
-               current_timestamp()
-        FROM eventos_invalidos
+
+    # R10: un evento sin marca de tiempo o anterior a la recepción va a la tabla de errores
+    invalidos = spark.sql("""
+        SELECT * FROM eventos
+        WHERE tipo_evento <> 'RECEPCION' AND (ts_evento IS NULL OR ts_evento < ts_recepcion)
     """)
-print(f"Eventos inválidos enviados a errores: {n_invalidos:,}")
+    n_invalidos = invalidos.count()
+    if n_invalidos:
+        invalidos.createOrReplaceTempView("eventos_invalidos")
+        spark.sql(f"""
+            DELETE FROM {CATALOGO}.operaciones.err_pipeline
+            WHERE capa = 'gold' AND id_lote = '{ID_LOTE}'
+        """)
+        spark.sql(f"""
+            INSERT INTO {CATALOGO}.operaciones.err_pipeline
+            SELECT '{ID_LOTE}', 'gold', 'fact_trazabilidad_envio',
+                   concat_ws('|', CAST(id_envio AS STRING), tipo_evento), 'R10',
+                   'Evento sin marca de tiempo o anterior a la recepción',
+                   to_json(struct(id_envio, tipo_evento, ts_evento, ts_recepcion, detalle)),
+                   current_timestamp()
+            FROM eventos_invalidos
+        """)
+    print(f"Eventos inválidos enviados a errores: {n_invalidos:,}")
+
 
 crear(
     "fact_trazabilidad_envio",
@@ -374,6 +395,8 @@ crear(
     "Línea de tiempo de cada envío, un registro por evento en orden cronológico (R10)",
     particion="anio_mes",
     zorder="id_envio",
+    antes=preparar_eventos,
+    depende=("fact_envios",),
 )
 
 # R8: tasa de fallo del día vs. las mismas fechas de semana de las 4 semanas previas
@@ -578,8 +601,15 @@ crear(
 # COMMAND ----------
 
 print(f"Gold terminado en {(datetime.now(UTC) - INICIO).seconds} s · lote {ID_LOTE}")
-display(
-    spark.createDataFrame(
-        tablas_creadas, "tabla string, filas long, optimizacion string, descripcion string"
+if tablas_creadas:
+    display(
+        spark.createDataFrame(
+            tablas_creadas, "tabla string, filas long, optimizacion string, descripcion string"
+        )
     )
+
+# COMMAND ----------
+
+tareas.cerrar(
+    "gold_transformar", filas=sum(t[1] for t in tablas_creadas), tablas=len(tablas_creadas)
 )

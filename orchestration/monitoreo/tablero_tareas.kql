@@ -1,0 +1,7 @@
+let maestro = ADFPipelineRun | where PipelineName == "pl_maestro_logitrack" | distinct RunId;
+ADFActivityRun
+| where PipelineRunId in (maestro) and ActivityType == "ExecutePipeline"
+| summarize arg_max(TimeGenerated, Status, Start, End) by PipelineRunId, ActivityName
+| extend Fin = iff(Status in ("Succeeded", "Failed", "Cancelled"), End, now())
+| project Inicio_Bogota = format_datetime(Start - 5h, "yyyy-MM-dd HH:mm:ss"), Tarea = ActivityName, Estado = Status, Duracion_min = round((Fin - Start) / 1m, 1), Lote = PipelineRunId
+| order by Lote asc, Inicio_Bogota asc

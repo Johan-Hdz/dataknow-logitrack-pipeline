@@ -1,0 +1,8 @@
+ADFActivityRun
+| where ActivityName == "Leer_Estado" and Status == "Succeeded"
+| extend e = parse_json(Output).firstRow
+| where tostring(e.tarea) in ("validar_volumen", "silver_transformar", "gold_transformar") and tostring(e.estado) == "OK"
+| summarize arg_max(TimeGenerated, e) by Lote = tostring(e.id_lote), Tarea = tostring(e.tarea)
+| extend Capa = case(Tarea == "validar_volumen", "Bronze (lote)", Tarea == "silver_transformar", "Silver", "Gold")
+| project Fecha_Bogota = format_datetime(TimeGenerated - 5h, "yyyy-MM-dd HH:mm"), Capa, Registros = tolong(e.filas), Rechazados = tolong(e.rechazados), Duracion_s = tolong(e.duracion_s), Lote
+| order by Fecha_Bogota desc

@@ -1,0 +1,5 @@
+ADFActivityRun
+| where ActivityName in ("Ejecutar_Job", "Ejecutar_Bronze") and Status in ("Succeeded", "Failed")
+| extend u = parse_json(UserProperties)
+| project Inicio_Bogota = format_datetime(Start - 5h, "yyyy-MM-dd HH:mm:ss"), Tarea = coalesce(tostring(u.tarea), ActivityName), Estado = Status, Duracion_min = round((End - Start) / 1m, 1), Error = substring(ErrorMessage, 0, 300)
+| order by Inicio_Bogota desc

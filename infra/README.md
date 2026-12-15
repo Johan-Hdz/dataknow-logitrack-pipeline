@@ -32,6 +32,8 @@ Terraform crea en Microsoft Azure todos los recursos de la solución, con estado
 | `unity_catalog.tf` | Fase 3: credencial de almacenamiento, ubicaciones externas, catálogo `logitrack_<entorno>`, esquemas, clúster de desarrollo y notebooks de Databricks (proveedor `databricks`) |
 | `silver.tf` | Fase 3: seeds en `operaciones/seeds/`, clave HMAC (Key Vault y ámbito de secretos de Databricks) y notebook de Silver |
 | `gold.tf` | Fase 3: notebooks de Gold y de pruebas de calidad |
+| `orquestacion.tf` | Fase 4: identidad y permisos de Data Factory en Databricks y Unity Catalog, jobs serverless, pipelines del DAG y disparador diario |
+| `monitoreo.tf` | Fase 4: alertas por correo (fallo, resumen y volumen) y libro de Azure Monitor |
 | `adf.tf` | Fase 3: linked services (Azure SQL y Data Lake con identidad administrada), datasets parametrizados, semillas de `operaciones/config/` y pipeline Bronze (JSON de `pipelines/bronze/`) |
 | `outputs.tf` | Nombres, URLs e ids que usan los scripts del pipeline |
 | `envs/<entorno>.backend.hcl` | Dónde vive el estado de cada entorno (generados por el bootstrap, sin secretos) |
@@ -152,6 +154,18 @@ En un entorno cuyo workspace aún no existe (el `plan` de prod), `unity_catalog_
 
 Validación: en el workspace, abre `/Shared/dataknow/unity_catalog/validar_unity_catalog`, conéctalo al clúster `dev-dataknow-<entorno>-cus` y ejecuta todo. Detalle en [`pipelines/unity_catalog/README.md`](../pipelines/unity_catalog/README.md).
 
+### 10. Orquestación (Fase 4)
+
+`orquestacion.tf` y `monitoreo.tf` se despliegan con el mismo `plan` y `apply`. Comprobaciones después del `apply`:
+
+| Dónde | Qué debe verse |
+| --- | --- |
+| Data Factory Studio → **Administrar** → **Servicios vinculados** → `ls_databricks` | **Probar conexión** correcta |
+| Data Factory Studio → **Administrar** → **Desencadenadores** | `tr_diario_0200_bogota` iniciado |
+| Databricks → **Jobs** → cada `job_*_dev` | *Run as* = `adf-dataknow-dev-cus-…` |
+
+`disparador_activo = false` detiene la ejecución diaria sin borrarla. Para cambiar el horario hay que detenerlo antes: Azure no permite modificar un disparador iniciado.
+
 ## Entornos
 
 | | dev | prod |
@@ -194,6 +208,8 @@ Después de un `plan` de prod, `.\infra\tf.ps1 dev init` deja Terraform apuntand
 | `sql_tamano_max_gb` | `5` | Tamaño máximo de la base |
 | `databricks_sku` | `premium` | RBAC, Unity Catalog y auditoría |
 | `databricks_no_public_ip` | `false` | Conectividad segura (crea NAT Gateway) |
+| `disparador_activo` | `true` | Inicia o detiene el disparador diario de las 02:00 de Bogotá |
+| `alertas_frecuencia` | `PT5M` | Cada cuánto se evalúan las alertas por correo |
 | `databricks_tipo_nodo` | `Standard_D4ds_v4` | Tamaño del nodo único; lo leen `validar_databricks.ps1` y los clústeres de trabajo |
 
 ## Outputs
@@ -213,6 +229,8 @@ Después de un `plan` de prod, `.\infra\tf.ps1 dev init` deja Terraform apuntand
 | `databricks_access_connector_id`, `databricks_access_connector_principal_id` | Credencial de almacenamiento de Unity Catalog |
 | `unity_catalog` | Catálogo, esquemas, ubicaciones externas, credencial e id del clúster de desarrollo |
 | `data_factory_linked_services`, `data_factory_datasets`, `data_factory_pipelines` | Nombres de las conexiones, datasets y pipelines de Data Factory |
+| `databricks_jobs`, `data_factory_client_id` | Jobs que lanza Data Factory e identidad con la que aparece en Databricks |
+| `tablero_monitoreo` | Nombre del libro con el historial de ejecuciones |
 
 ## Seguridad
 
