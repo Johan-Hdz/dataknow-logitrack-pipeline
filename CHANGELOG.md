@@ -15,9 +15,13 @@ Autor: Joahan Hernández Granados
 - 2026-12-14: Pipeline `pl_bronze_ingesta` (`pipelines/bronze/`): copia incremental por marca de agua de las 7 tablas a Parquet con 3 columnas de auditoría, partición `anio=/mes=/dia=`, log de ingesta, tabla de errores y resumen por lote; generado por `generar_pipeline.py`.
 - 2026-12-14: `tests/test_pipeline_bronze.py`: el JSON versionado coincide con el generador, cubre las 7 tablas, columnas de auditoría, ventana acotada y nombres y dependencias válidos.
 - 2026-12-14: Evidencias de la Fase 3 en `docs/evidencias/fase3/`.
+- 2026-12-14: `pipelines/bronze/resumen_ingesta.ps1`: conciliación de la ingesta por tabla (filas, tamaño, duración, marcas) y errores del día, leídos del Data Lake con Entra ID.
+- 2026-12-14: `sql/05_simulate_changes.sql`: simula un lote de operación en la fuente para probar la carga incremental.
+- 2026-12-14: Capa Bronze completa: carga inicial conciliada (2 563 000 filas), carga incremental (1 305 filas), idempotencia (0 filas) y registro de prueba en la tabla de errores; evidencias 07 a 15.
 
 ### Changed
 
+- 2026-12-14: `data-generation/config.yaml`: se retira `dias_reservados_incremental`, que el generador nunca usó; la carga incremental se prueba con `sql/05_simulate_changes.sql`.
 - 2026-12-13: README: arquitectura real (SQL Server local solo para validar la Fase 1, Azure SQL como fuente del pipeline, Bronze en Parquet con Data Factory, Silver y Gold en Delta con Databricks), estados de herramientas sin servicios provisionales, carga a Azure SQL en la puesta en marcha y supuesto S-04 corregido (la prueba incremental usa cambios simulados en la fuente).
 
 ## [0.3.0] - 2026-12-13 — Fase 2 completa

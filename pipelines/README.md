@@ -6,4 +6,4 @@ Código de las tres capas de la arquitectura Medallion:
 - `silver/` (PySpark y Delta Lake en Databricks): limpieza, tipado, deduplicación, integridad referencial, enmascaramiento y reporte de calidad.
 - `gold/` (PySpark y Delta Lake en Databricks): modelo en estrella, reglas de negocio, agregaciones y KPIs ejecutivos.
 
-Estado: Bronze en construcción (Fase 3); Silver y Gold pendientes.
+Estado: Bronze completo (carga inicial, incremental, idempotencia y tabla de errores probados; evidencias en [`docs/evidencias/fase3/`](../docs/evidencias/fase3/README.md)); Silver y Gold pendientes.

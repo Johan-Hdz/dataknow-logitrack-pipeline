@@ -7,7 +7,7 @@ Pipeline Bronze → Silver → Gold sobre Microsoft Azure (`centralus`), entorno
 | Entregable del enunciado | Ubicación | Evidencia |
 | --- | --- | --- |
 | Código completo de las tres capas en `/pipelines` | [`pipelines/`](../../../pipelines/) | En construcción |
-| Tabla de errores del pipeline con al menos un registro de prueba | Contenedor `operaciones` | Pendiente |
+| Tabla de errores del pipeline con al menos un registro de prueba | `operaciones/errores_pipeline/` | Bronze: capturas 14 y 15 |
 | Reporte de calidad de datos de Silver con métricas de una ejecución | Contenedor `operaciones` | Pendiente |
 | Tres o más tablas o vistas de agregación en Gold, documentadas | Contenedor `gold` | Pendiente |
 | Resultados de cinco pruebas de calidad con aprobación o fallo | Contenedor `operaciones` | Pendiente |
@@ -61,3 +61,25 @@ El archivo queda en la partición por fecha de ingesta `anio=2026/mes=12/dia=14`
 Conciliación con [`pipelines/bronze/resumen_ingesta.ps1`](../../../pipelines/bronze/resumen_ingesta.ps1), que lee los logs de `operaciones/logs_ingesta/`: las 7 tablas suman **2 563 000 filas**, igual que la fuente (captura 02), y cada `marca_hasta` coincide con el `MAX(fec_modificacion)` de su tabla. El log registra filas, tamaño y duración por tabla, y el resumen del lote, la duración total. Sin errores.
 
 ![Conciliación Bronze contra la fuente](10_conciliacion.png)
+
+### 5. Carga incremental, idempotencia y tabla de errores (paso 3.6)
+
+[`sql/05_simulate_changes.sql`](../../../sql/05_simulate_changes.sql) simula un lote de operación en la fuente, en una transacción y con `fec_modificacion` = hora actual de Bogotá: 300 envíos en tránsito se entregan, llegan 1 000 envíos nuevos y 5 conductores cambian de calificación.
+
+![Cambios simulados en Azure SQL](11_cambios_simulados.png)
+
+**Incremental.** La segunda ejecución copió solo los cambios: 1 300 filas de `TMS_ENVIOS` (ventana desde la marca anterior `2026-12-02T09:54:12`) y 5 de `OPE_CONDUCTORES`; las otras 5 tablas quedaron en `SIN_CAMBIOS` sin escribir Parquet. Las dos marcas avanzaron a `2026-12-14T20:05:38`.
+
+![Segunda ejecución: solo los cambios](12_incremental.png)
+
+**Idempotencia.** La tercera ejecución, sin cambios en la fuente, dejó las 7 tablas en `SIN_CAMBIOS` con 0 filas y las marcas de agua sin moverse: ejecutar el pipeline dos veces no duplica datos.
+
+![Tercera ejecución: sin cambios](13_idempotencia.png)
+
+**Tabla de errores.** Ejecución con el parámetro `tablas = [{"tabla": "TABLA_INEXISTENTE"}]`: `Consultar_Ventana` falla (reintentos incluidos), `Registrar_Error_Fuente` escribe el error y `Fallar_Fuente` deja la ejecución en **Error** para que la alerta de la Fase 4 se dispare.
+
+![Ejecución con error controlado](14_prueba_error.png)
+
+Registro de prueba en `operaciones/errores_pipeline/anio=2026/mes=12/dia=14/`: lote, tabla, actividad, código (`2100`, fallo en el origen) y mensaje de SQL Server. Es el registro de prueba que pide el enunciado para la tabla de errores.
+
+![Registro en la tabla de errores](15_tabla_errores.png)
