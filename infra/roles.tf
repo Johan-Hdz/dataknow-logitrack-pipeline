@@ -39,3 +39,16 @@ resource "azurerm_role_assignment" "adf_databricks" {
   principal_id         = azurerm_data_factory.principal.identity[0].principal_id
   principal_type       = "ServicePrincipal"
 }
+
+# Paso 3.7 — Unity Catalog entrega a Spark credenciales temporales (SAS de delegación de usuario)
+# firmadas con la identidad del Access Connector. Pedir la clave de delegación es una acción de
+# la cuenta (blobServices/generateUserDelegationKey), no de un contenedor: con roles solo por
+# contenedor falla con "Request for user delegation key is not authorized".
+# Storage Blob Delegator solo permite pedir esa clave; no da acceso a ningún dato. El acceso real
+# sigue limitado por los roles de cada contenedor (patrón documentado por Azure Databricks).
+resource "azurerm_role_assignment" "dbx_delegador" {
+  scope                = azurerm_storage_account.datalake.id
+  role_definition_name = "Storage Blob Delegator"
+  principal_id         = azurerm_databricks_access_connector.datalake.identity[0].principal_id
+  principal_type       = "ServicePrincipal"
+}

@@ -17,6 +17,8 @@ Autor: Joahan Hernández Granados
 - 2026-12-14: Evidencias de la Fase 3 en `docs/evidencias/fase3/`.
 - 2026-12-14: `pipelines/bronze/resumen_ingesta.ps1`: conciliación de la ingesta por tabla (filas, tamaño, duración, marcas) y errores del día, leídos del Data Lake con Entra ID.
 - 2026-12-14: `sql/05_simulate_changes.sql`: simula un lote de operación en la fuente para probar la carga incremental.
+- 2026-12-14: `infra/unity_catalog.tf` (proveedor `databricks ~> 1.147`): credencial con el Access Connector, ubicaciones externas por contenedor (Bronze de solo lectura), catálogo `logitrack_<entorno>`, esquemas `bronze`, `silver`, `gold` y `operaciones`, clúster de desarrollo de nodo único y notebook `pipelines/unity_catalog/validar_unity_catalog.py`; variable `unity_catalog_habilitado`.
+- 2026-12-14: Rol Storage Blob Delegator sobre la cuenta del Data Lake para el Access Connector (`infra/roles.tf`): Unity Catalog firma con él las credenciales temporales; no da acceso a datos.
 - 2026-12-14: Capa Bronze completa: carga inicial conciliada (2 563 000 filas), carga incremental (1 305 filas), idempotencia (0 filas) y registro de prueba en la tabla de errores; evidencias 07 a 15.
 
 ### Changed

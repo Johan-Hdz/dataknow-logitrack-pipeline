@@ -31,3 +31,6 @@ sql_autopausa_minutos        = 60
 databricks_sku          = "premium"
 databricks_no_public_ip = false
 databricks_tipo_nodo    = "Standard_D4ds_v4"
+
+# Fase 3: Unity Catalog: credencial, ubicaciones externas, catálogo, esquemas, clúster de desarrollo y notebooks
+unity_catalog_habilitado = true

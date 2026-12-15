@@ -24,3 +24,11 @@ provider "azurerm" {
 
 # Usa la misma sesión de Azure CLI y la misma suscripción (ARM_SUBSCRIPTION_ID) que azurerm
 provider "azapi" {}
+
+# Workspace de Databricks con la sesión de Azure CLI (sin tokens personales). El host sale del
+# propio recurso: si el workspace aún no existe (plan de prod), el proveedor espera a que exista.
+provider "databricks" {
+  host                        = "https://${azurerm_databricks_workspace.principal.workspace_url}"
+  azure_workspace_resource_id = azurerm_databricks_workspace.principal.id
+  auth_type                   = "azure-cli"
+}

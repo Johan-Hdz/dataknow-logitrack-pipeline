@@ -157,3 +157,14 @@ output "data_factory_pipelines" {
     bronze = azapi_resource.pipeline_bronze.name
   }
 }
+
+output "unity_catalog" {
+  description = "Objetos de Unity Catalog (paso 3.7): catálogo, esquemas, ubicaciones externas y clúster de desarrollo."
+  value = var.unity_catalog_habilitado ? {
+    catalogo             = databricks_catalog.logitrack[0].name
+    esquemas             = [for e in databricks_schema.capas : "${e.catalog_name}.${e.name}"]
+    ubicaciones_externas = { for k, v in databricks_external_location.contenedores : k => v.name }
+    credencial           = databricks_storage_credential.datalake[0].name
+    cluster_desarrollo   = databricks_cluster.desarrollo[0].cluster_id
+  } : null
+}

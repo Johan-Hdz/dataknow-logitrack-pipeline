@@ -13,6 +13,13 @@ extend-exclude = [".venv", "data-generation/output"]
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "N"]
 
+[tool.ruff.lint.per-file-ignores]
+# Notebooks de Databricks: spark, dbutils y display los define el runtime; las celdas importan
+# donde se usan y PySpark se importa por convención como F
+"pipelines/unity_catalog/*.py" = ["F821", "E402", "N812"]
+"pipelines/silver/*.py" = ["F821", "E402", "N812"]
+"pipelines/gold/*.py" = ["F821", "E402", "N812"]
+
 [tool.ruff.format]
 quote-style = "double"
 

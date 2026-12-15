@@ -15,6 +15,11 @@ terraform {
       source  = "Azure/azapi"
       version = "~> 2.14"
     }
+    # Unity Catalog, clúster de desarrollo y notebooks del workspace (Fase 3)
+    databricks = {
+      source  = "databricks/databricks"
+      version = "~> 1.147"
+    }
   }
 
   # Backend parcial: los valores vienen de envs/<entorno>.backend.hcl,
