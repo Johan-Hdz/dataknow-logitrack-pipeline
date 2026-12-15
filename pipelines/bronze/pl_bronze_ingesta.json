@@ -1,0 +1,1068 @@
+{
+    "name": "pl_bronze_ingesta",
+    "properties": {
+        "description": "Bronze: copia incremental de las 7 tablas de logitrack_source (Azure SQL) a Parquet en el contenedor bronze, con 3 columnas de auditoría, partición anio/mes/dia por fecha de ingesta, marca de agua por tabla y log por ejecución en operaciones. Generado por pipelines/bronze/generar_pipeline.py.",
+        "folder": {
+            "name": "bronze"
+        },
+        "annotations": [
+            "fase3",
+            "bronze"
+        ],
+        "concurrency": 1,
+        "parameters": {
+            "tablas": {
+                "type": "array",
+                "defaultValue": [
+                    {
+                        "tabla": "TMS_ENVIOS"
+                    },
+                    {
+                        "tabla": "CAL_DESTINATARIOS"
+                    },
+                    {
+                        "tabla": "DIR_NOVEDADES"
+                    },
+                    {
+                        "tabla": "GPS_RUTAS"
+                    },
+                    {
+                        "tabla": "OPE_CONDUCTORES"
+                    },
+                    {
+                        "tabla": "GEO_ZONAS"
+                    },
+                    {
+                        "tabla": "CLI_REMITENTES"
+                    }
+                ]
+            },
+            "sistema_fuente": {
+                "type": "string",
+                "defaultValue": "azure_sql.logitrack_source"
+            }
+        },
+        "variables": {
+            "particion": {
+                "type": "String"
+            }
+        },
+        "activities": [
+            {
+                "name": "Fijar_Particion",
+                "type": "SetVariable",
+                "dependsOn": [],
+                "userProperties": [],
+                "policy": {
+                    "secureOutput": false,
+                    "secureInput": false
+                },
+                "typeProperties": {
+                    "variableName": "particion",
+                    "value": {
+                        "value": "@concat('anio=', convertFromUtc(pipeline().TriggerTime, 'SA Pacific Standard Time', 'yyyy'), '/mes=', convertFromUtc(pipeline().TriggerTime, 'SA Pacific Standard Time', 'MM'), '/dia=', convertFromUtc(pipeline().TriggerTime, 'SA Pacific Standard Time', 'dd'))",
+                        "type": "Expression"
+                    }
+                }
+            },
+            {
+                "name": "Por_Cada_Tabla",
+                "type": "ForEach",
+                "dependsOn": [
+                    {
+                        "activity": "Fijar_Particion",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "userProperties": [],
+                "typeProperties": {
+                    "items": {
+                        "value": "@pipeline().parameters.tablas",
+                        "type": "Expression"
+                    },
+                    "isSequential": false,
+                    "batchCount": 4,
+                    "activities": [
+                        {
+                            "name": "Verificar_Marca",
+                            "type": "GetMetadata",
+                            "dependsOn": [],
+                            "policy": {
+                                "timeout": "0.00:05:00",
+                                "retry": 2,
+                                "retryIntervalInSeconds": 30,
+                                "secureOutput": false,
+                                "secureInput": false
+                            },
+                            "userProperties": [],
+                            "typeProperties": {
+                                "dataset": {
+                                    "referenceName": "ds_operaciones_json",
+                                    "type": "DatasetReference",
+                                    "parameters": {
+                                        "carpeta": "marcas_agua",
+                                        "archivo": {
+                                            "value": "@concat(item().tabla, '.json')",
+                                            "type": "Expression"
+                                        }
+                                    }
+                                },
+                                "fieldList": [
+                                    "exists"
+                                ],
+                                "storeSettings": {
+                                    "type": "AzureBlobFSReadSettings",
+                                    "recursive": false,
+                                    "enablePartitionDiscovery": false
+                                },
+                                "formatSettings": {
+                                    "type": "JsonReadSettings"
+                                }
+                            }
+                        },
+                        {
+                            "name": "Leer_Marca_Anterior",
+                            "type": "Lookup",
+                            "dependsOn": [
+                                {
+                                    "activity": "Verificar_Marca",
+                                    "dependencyConditions": [
+                                        "Succeeded"
+                                    ]
+                                }
+                            ],
+                            "policy": {
+                                "timeout": "0.00:05:00",
+                                "retry": 2,
+                                "retryIntervalInSeconds": 30,
+                                "secureOutput": false,
+                                "secureInput": false
+                            },
+                            "userProperties": [],
+                            "typeProperties": {
+                                "source": {
+                                    "type": "JsonSource",
+                                    "storeSettings": {
+                                        "type": "AzureBlobFSReadSettings",
+                                        "recursive": false,
+                                        "enablePartitionDiscovery": false
+                                    },
+                                    "formatSettings": {
+                                        "type": "JsonReadSettings"
+                                    }
+                                },
+                                "dataset": {
+                                    "referenceName": "ds_operaciones_json",
+                                    "type": "DatasetReference",
+                                    "parameters": {
+                                        "carpeta": {
+                                            "value": "@if(activity('Verificar_Marca').output.exists, 'marcas_agua', 'config')",
+                                            "type": "Expression"
+                                        },
+                                        "archivo": {
+                                            "value": "@if(activity('Verificar_Marca').output.exists, concat(item().tabla, '.json'), 'marca_inicial.json')",
+                                            "type": "Expression"
+                                        }
+                                    }
+                                },
+                                "firstRowOnly": true
+                            }
+                        },
+                        {
+                            "name": "Consultar_Ventana",
+                            "type": "Lookup",
+                            "dependsOn": [
+                                {
+                                    "activity": "Leer_Marca_Anterior",
+                                    "dependencyConditions": [
+                                        "Succeeded"
+                                    ]
+                                }
+                            ],
+                            "policy": {
+                                "timeout": "0.00:15:00",
+                                "retry": 3,
+                                "retryIntervalInSeconds": 60,
+                                "secureOutput": false,
+                                "secureInput": false
+                            },
+                            "userProperties": [],
+                            "typeProperties": {
+                                "source": {
+                                    "type": "AzureSqlSource",
+                                    "sqlReaderQuery": {
+                                        "value": "SELECT (SELECT COUNT_BIG(*) FROM dbo.[@{item().tabla}] WHERE fec_modificacion > CONVERT(datetime2(0), '@{activity('Leer_Marca_Anterior').output.firstRow.marca_agua}', 126) AND fec_modificacion < CONVERT(datetime2(0), SYSDATETIMEOFFSET() AT TIME ZONE 'SA Pacific Standard Time')) AS filas, (SELECT CONVERT(varchar(19), MAX(fec_modificacion), 126) FROM dbo.[@{item().tabla}] WHERE fec_modificacion > CONVERT(datetime2(0), '@{activity('Leer_Marca_Anterior').output.firstRow.marca_agua}', 126) AND fec_modificacion < CONVERT(datetime2(0), SYSDATETIMEOFFSET() AT TIME ZONE 'SA Pacific Standard Time')) AS marca_nueva, (SELECT STRING_AGG(CAST(CASE WHEN DATA_TYPE = 'time' THEN 'CONVERT(varchar(8), ' + QUOTENAME(COLUMN_NAME) + ', 108) AS ' + QUOTENAME(COLUMN_NAME) ELSE QUOTENAME(COLUMN_NAME) END AS nvarchar(max)), ', ') WITHIN GROUP (ORDER BY ORDINAL_POSITION) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = 'dbo' AND TABLE_NAME = '@{item().tabla}') AS columnas",
+                                        "type": "Expression"
+                                    },
+                                    "queryTimeout": "00:10:00",
+                                    "partitionOption": "None"
+                                },
+                                "dataset": {
+                                    "referenceName": "ds_sql_consulta",
+                                    "type": "DatasetReference"
+                                },
+                                "firstRowOnly": true
+                            }
+                        },
+                        {
+                            "name": "Si_Hay_Cambios",
+                            "type": "IfCondition",
+                            "dependsOn": [
+                                {
+                                    "activity": "Consultar_Ventana",
+                                    "dependencyConditions": [
+                                        "Succeeded"
+                                    ]
+                                }
+                            ],
+                            "userProperties": [],
+                            "typeProperties": {
+                                "expression": {
+                                    "value": "@greater(activity('Consultar_Ventana').output.firstRow.filas, 0)",
+                                    "type": "Expression"
+                                },
+                                "ifTrueActivities": [
+                                    {
+                                        "name": "Copiar_a_Bronze",
+                                        "type": "Copy",
+                                        "dependsOn": [],
+                                        "policy": {
+                                            "timeout": "0.02:00:00",
+                                            "retry": 2,
+                                            "retryIntervalInSeconds": 60,
+                                            "secureOutput": false,
+                                            "secureInput": false
+                                        },
+                                        "userProperties": [],
+                                        "typeProperties": {
+                                            "source": {
+                                                "type": "AzureSqlSource",
+                                                "sqlReaderQuery": {
+                                                    "value": "SELECT @{activity('Consultar_Ventana').output.firstRow.columnas}, SYSUTCDATETIME() AS _fecha_ingesta_utc, '@{pipeline().parameters.sistema_fuente}' AS _sistema_fuente, '@{pipeline().RunId}' AS _id_lote FROM dbo.[@{item().tabla}] WHERE fec_modificacion > CONVERT(datetime2(0), '@{activity('Leer_Marca_Anterior').output.firstRow.marca_agua}', 126) AND fec_modificacion <= CONVERT(datetime2(0), '@{activity('Consultar_Ventana').output.firstRow.marca_nueva}', 126)",
+                                                    "type": "Expression"
+                                                },
+                                                "queryTimeout": "02:00:00",
+                                                "partitionOption": "None"
+                                            },
+                                            "sink": {
+                                                "type": "ParquetSink",
+                                                "storeSettings": {
+                                                    "type": "AzureBlobFSWriteSettings"
+                                                },
+                                                "formatSettings": {
+                                                    "type": "ParquetWriteSettings"
+                                                }
+                                            },
+                                            "enableStaging": false
+                                        },
+                                        "inputs": [
+                                            {
+                                                "referenceName": "ds_sql_consulta",
+                                                "type": "DatasetReference"
+                                            }
+                                        ],
+                                        "outputs": [
+                                            {
+                                                "referenceName": "ds_bronze_parquet",
+                                                "type": "DatasetReference",
+                                                "parameters": {
+                                                    "carpeta": {
+                                                        "value": "@concat(item().tabla, '/', variables('particion'))",
+                                                        "type": "Expression"
+                                                    },
+                                                    "archivo": {
+                                                        "value": "@concat(item().tabla, '_desde_', replace(replace(activity('Leer_Marca_Anterior').output.firstRow.marca_agua, '-', ''), ':', ''), '.parquet')",
+                                                        "type": "Expression"
+                                                    }
+                                                }
+                                            }
+                                        ]
+                                    },
+                                    {
+                                        "name": "Registrar_Marca",
+                                        "type": "Copy",
+                                        "dependsOn": [
+                                            {
+                                                "activity": "Copiar_a_Bronze",
+                                                "dependencyConditions": [
+                                                    "Succeeded"
+                                                ]
+                                            }
+                                        ],
+                                        "policy": {
+                                            "timeout": "0.00:10:00",
+                                            "retry": 2,
+                                            "retryIntervalInSeconds": 30,
+                                            "secureOutput": false,
+                                            "secureInput": false
+                                        },
+                                        "userProperties": [],
+                                        "typeProperties": {
+                                            "source": {
+                                                "type": "JsonSource",
+                                                "storeSettings": {
+                                                    "type": "AzureBlobFSReadSettings",
+                                                    "recursive": false,
+                                                    "enablePartitionDiscovery": false
+                                                },
+                                                "formatSettings": {
+                                                    "type": "JsonReadSettings"
+                                                },
+                                                "additionalColumns": [
+                                                    {
+                                                        "name": "tabla",
+                                                        "value": {
+                                                            "value": "@item().tabla",
+                                                            "type": "Expression"
+                                                        }
+                                                    },
+                                                    {
+                                                        "name": "marca_agua",
+                                                        "value": {
+                                                            "value": "@activity('Consultar_Ventana').output.firstRow.marca_nueva",
+                                                            "type": "Expression"
+                                                        }
+                                                    },
+                                                    {
+                                                        "name": "id_lote",
+                                                        "value": {
+                                                            "value": "@pipeline().RunId",
+                                                            "type": "Expression"
+                                                        }
+                                                    },
+                                                    {
+                                                        "name": "actualizada_utc",
+                                                        "value": {
+                                                            "value": "@utcNow()",
+                                                            "type": "Expression"
+                                                        }
+                                                    }
+                                                ]
+                                            },
+                                            "sink": {
+                                                "type": "JsonSink",
+                                                "storeSettings": {
+                                                    "type": "AzureBlobFSWriteSettings"
+                                                },
+                                                "formatSettings": {
+                                                    "type": "JsonWriteSettings",
+                                                    "filePattern": "setOfObjects"
+                                                }
+                                            },
+                                            "enableStaging": false
+                                        },
+                                        "inputs": [
+                                            {
+                                                "referenceName": "ds_operaciones_json",
+                                                "type": "DatasetReference",
+                                                "parameters": {
+                                                    "carpeta": "config",
+                                                    "archivo": "fila_base.json"
+                                                }
+                                            }
+                                        ],
+                                        "outputs": [
+                                            {
+                                                "referenceName": "ds_operaciones_json",
+                                                "type": "DatasetReference",
+                                                "parameters": {
+                                                    "carpeta": {
+                                                        "value": "marcas_agua",
+                                                        "type": "Expression"
+                                                    },
+                                                    "archivo": {
+                                                        "value": "@concat(item().tabla, '.json')",
+                                                        "type": "Expression"
+                                                    }
+                                                }
+                                            }
+                                        ]
+                                    },
+                                    {
+                                        "name": "Registrar_Log_Ingesta",
+                                        "type": "Copy",
+                                        "dependsOn": [
+                                            {
+                                                "activity": "Registrar_Marca",
+                                                "dependencyConditions": [
+                                                    "Succeeded"
+                                                ]
+                                            }
+                                        ],
+                                        "policy": {
+                                            "timeout": "0.00:10:00",
+                                            "retry": 2,
+                                            "retryIntervalInSeconds": 30,
+                                            "secureOutput": false,
+                                            "secureInput": false
+                                        },
+                                        "userProperties": [],
+                                        "typeProperties": {
+                                            "source": {
+                                                "type": "JsonSource",
+                                                "storeSettings": {
+                                                    "type": "AzureBlobFSReadSettings",
+                                                    "recursive": false,
+                                                    "enablePartitionDiscovery": false
+                                                },
+                                                "formatSettings": {
+                                                    "type": "JsonReadSettings"
+                                                },
+                                                "additionalColumns": [
+                                                    {
+                                                        "name": "id_lote",
+                                                        "value": {
+                                                            "value": "@pipeline().RunId",
+                                                            "type": "Expression"
+                                                        }
+                                                    },
+                                                    {
+                                                        "name": "pipeline",
+                                                        "value": {
+                                                            "value": "@pipeline().Pipeline",
+                                                            "type": "Expression"
+                                                        }
+                                                    },
+                                                    {
+                                                        "name": "tabla",
+                                                        "value": {
+                                                            "value": "@item().tabla",
+                                                            "type": "Expression"
+                                                        }
+                                                    },
+                                                    {
+                                                        "name": "estado",
+                                                        "value": "OK"
+                                                    },
+                                                    {
+                                                        "name": "filas",
+                                                        "value": {
+                                                            "value": "@string(activity('Copiar_a_Bronze').output.rowsCopied)",
+                                                            "type": "Expression"
+                                                        }
+                                                    },
+                                                    {
+                                                        "name": "bytes",
+                                                        "value": {
+                                                            "value": "@string(activity('Copiar_a_Bronze').output.dataWritten)",
+                                                            "type": "Expression"
+                                                        }
+                                                    },
+                                                    {
+                                                        "name": "duracion_s",
+                                                        "value": {
+                                                            "value": "@string(activity('Copiar_a_Bronze').output.copyDuration)",
+                                                            "type": "Expression"
+                                                        }
+                                                    },
+                                                    {
+                                                        "name": "marca_desde",
+                                                        "value": {
+                                                            "value": "@activity('Leer_Marca_Anterior').output.firstRow.marca_agua",
+                                                            "type": "Expression"
+                                                        }
+                                                    },
+                                                    {
+                                                        "name": "marca_hasta",
+                                                        "value": {
+                                                            "value": "@activity('Consultar_Ventana').output.firstRow.marca_nueva",
+                                                            "type": "Expression"
+                                                        }
+                                                    },
+                                                    {
+                                                        "name": "archivo",
+                                                        "value": {
+                                                            "value": "@concat('bronze/', concat(item().tabla, '/', variables('particion')), '/', concat(item().tabla, '_desde_', replace(replace(activity('Leer_Marca_Anterior').output.firstRow.marca_agua, '-', ''), ':', ''), '.parquet'))",
+                                                            "type": "Expression"
+                                                        }
+                                                    },
+                                                    {
+                                                        "name": "registrado_utc",
+                                                        "value": {
+                                                            "value": "@utcNow()",
+                                                            "type": "Expression"
+                                                        }
+                                                    }
+                                                ]
+                                            },
+                                            "sink": {
+                                                "type": "JsonSink",
+                                                "storeSettings": {
+                                                    "type": "AzureBlobFSWriteSettings"
+                                                },
+                                                "formatSettings": {
+                                                    "type": "JsonWriteSettings",
+                                                    "filePattern": "setOfObjects"
+                                                }
+                                            },
+                                            "enableStaging": false
+                                        },
+                                        "inputs": [
+                                            {
+                                                "referenceName": "ds_operaciones_json",
+                                                "type": "DatasetReference",
+                                                "parameters": {
+                                                    "carpeta": "config",
+                                                    "archivo": "fila_base.json"
+                                                }
+                                            }
+                                        ],
+                                        "outputs": [
+                                            {
+                                                "referenceName": "ds_operaciones_json",
+                                                "type": "DatasetReference",
+                                                "parameters": {
+                                                    "carpeta": {
+                                                        "value": "@concat('logs_ingesta/', variables('particion'))",
+                                                        "type": "Expression"
+                                                    },
+                                                    "archivo": {
+                                                        "value": "@concat(item().tabla, '_', pipeline().RunId, '.json')",
+                                                        "type": "Expression"
+                                                    }
+                                                }
+                                            }
+                                        ]
+                                    },
+                                    {
+                                        "name": "Registrar_Error_Copia",
+                                        "type": "Copy",
+                                        "dependsOn": [
+                                            {
+                                                "activity": "Copiar_a_Bronze",
+                                                "dependencyConditions": [
+                                                    "Failed"
+                                                ]
+                                            }
+                                        ],
+                                        "policy": {
+                                            "timeout": "0.00:10:00",
+                                            "retry": 2,
+                                            "retryIntervalInSeconds": 30,
+                                            "secureOutput": false,
+                                            "secureInput": false
+                                        },
+                                        "userProperties": [],
+                                        "typeProperties": {
+                                            "source": {
+                                                "type": "JsonSource",
+                                                "storeSettings": {
+                                                    "type": "AzureBlobFSReadSettings",
+                                                    "recursive": false,
+                                                    "enablePartitionDiscovery": false
+                                                },
+                                                "formatSettings": {
+                                                    "type": "JsonReadSettings"
+                                                },
+                                                "additionalColumns": [
+                                                    {
+                                                        "name": "id_lote",
+                                                        "value": {
+                                                            "value": "@pipeline().RunId",
+                                                            "type": "Expression"
+                                                        }
+                                                    },
+                                                    {
+                                                        "name": "pipeline",
+                                                        "value": {
+                                                            "value": "@pipeline().Pipeline",
+                                                            "type": "Expression"
+                                                        }
+                                                    },
+                                                    {
+                                                        "name": "tabla",
+                                                        "value": {
+                                                            "value": "@item().tabla",
+                                                            "type": "Expression"
+                                                        }
+                                                    },
+                                                    {
+                                                        "name": "capa",
+                                                        "value": "bronze"
+                                                    },
+                                                    {
+                                                        "name": "actividad",
+                                                        "value": "Copiar_a_Bronze"
+                                                    },
+                                                    {
+                                                        "name": "codigo_error",
+                                                        "value": {
+                                                            "value": "@string(activity('Copiar_a_Bronze').error.errorCode)",
+                                                            "type": "Expression"
+                                                        }
+                                                    },
+                                                    {
+                                                        "name": "mensaje",
+                                                        "value": {
+                                                            "value": "@activity('Copiar_a_Bronze').error.message",
+                                                            "type": "Expression"
+                                                        }
+                                                    },
+                                                    {
+                                                        "name": "fecha_utc",
+                                                        "value": {
+                                                            "value": "@utcNow()",
+                                                            "type": "Expression"
+                                                        }
+                                                    }
+                                                ]
+                                            },
+                                            "sink": {
+                                                "type": "JsonSink",
+                                                "storeSettings": {
+                                                    "type": "AzureBlobFSWriteSettings"
+                                                },
+                                                "formatSettings": {
+                                                    "type": "JsonWriteSettings",
+                                                    "filePattern": "setOfObjects"
+                                                }
+                                            },
+                                            "enableStaging": false
+                                        },
+                                        "inputs": [
+                                            {
+                                                "referenceName": "ds_operaciones_json",
+                                                "type": "DatasetReference",
+                                                "parameters": {
+                                                    "carpeta": "config",
+                                                    "archivo": "fila_base.json"
+                                                }
+                                            }
+                                        ],
+                                        "outputs": [
+                                            {
+                                                "referenceName": "ds_operaciones_json",
+                                                "type": "DatasetReference",
+                                                "parameters": {
+                                                    "carpeta": {
+                                                        "value": "@concat('errores_pipeline/', variables('particion'))",
+                                                        "type": "Expression"
+                                                    },
+                                                    "archivo": {
+                                                        "value": "@concat(item().tabla, '_', pipeline().RunId, '.json')",
+                                                        "type": "Expression"
+                                                    }
+                                                }
+                                            }
+                                        ]
+                                    },
+                                    {
+                                        "name": "Fallar_Copia",
+                                        "type": "Fail",
+                                        "dependsOn": [
+                                            {
+                                                "activity": "Registrar_Error_Copia",
+                                                "dependencyConditions": [
+                                                    "Succeeded"
+                                                ]
+                                            }
+                                        ],
+                                        "userProperties": [],
+                                        "typeProperties": {
+                                            "message": {
+                                                "value": "@concat('Bronze ', item().tabla, ': ', activity('Copiar_a_Bronze').error.message)",
+                                                "type": "Expression"
+                                            },
+                                            "errorCode": "BRONZE_COPIA"
+                                        }
+                                    }
+                                ],
+                                "ifFalseActivities": [
+                                    {
+                                        "name": "Registrar_Sin_Cambios",
+                                        "type": "Copy",
+                                        "dependsOn": [],
+                                        "policy": {
+                                            "timeout": "0.00:10:00",
+                                            "retry": 2,
+                                            "retryIntervalInSeconds": 30,
+                                            "secureOutput": false,
+                                            "secureInput": false
+                                        },
+                                        "userProperties": [],
+                                        "typeProperties": {
+                                            "source": {
+                                                "type": "JsonSource",
+                                                "storeSettings": {
+                                                    "type": "AzureBlobFSReadSettings",
+                                                    "recursive": false,
+                                                    "enablePartitionDiscovery": false
+                                                },
+                                                "formatSettings": {
+                                                    "type": "JsonReadSettings"
+                                                },
+                                                "additionalColumns": [
+                                                    {
+                                                        "name": "id_lote",
+                                                        "value": {
+                                                            "value": "@pipeline().RunId",
+                                                            "type": "Expression"
+                                                        }
+                                                    },
+                                                    {
+                                                        "name": "pipeline",
+                                                        "value": {
+                                                            "value": "@pipeline().Pipeline",
+                                                            "type": "Expression"
+                                                        }
+                                                    },
+                                                    {
+                                                        "name": "tabla",
+                                                        "value": {
+                                                            "value": "@item().tabla",
+                                                            "type": "Expression"
+                                                        }
+                                                    },
+                                                    {
+                                                        "name": "estado",
+                                                        "value": "SIN_CAMBIOS"
+                                                    },
+                                                    {
+                                                        "name": "filas",
+                                                        "value": "0"
+                                                    },
+                                                    {
+                                                        "name": "bytes",
+                                                        "value": "0"
+                                                    },
+                                                    {
+                                                        "name": "duracion_s",
+                                                        "value": "0"
+                                                    },
+                                                    {
+                                                        "name": "marca_desde",
+                                                        "value": {
+                                                            "value": "@activity('Leer_Marca_Anterior').output.firstRow.marca_agua",
+                                                            "type": "Expression"
+                                                        }
+                                                    },
+                                                    {
+                                                        "name": "marca_hasta",
+                                                        "value": {
+                                                            "value": "@activity('Leer_Marca_Anterior').output.firstRow.marca_agua",
+                                                            "type": "Expression"
+                                                        }
+                                                    },
+                                                    {
+                                                        "name": "archivo",
+                                                        "value": "-"
+                                                    },
+                                                    {
+                                                        "name": "registrado_utc",
+                                                        "value": {
+                                                            "value": "@utcNow()",
+                                                            "type": "Expression"
+                                                        }
+                                                    }
+                                                ]
+                                            },
+                                            "sink": {
+                                                "type": "JsonSink",
+                                                "storeSettings": {
+                                                    "type": "AzureBlobFSWriteSettings"
+                                                },
+                                                "formatSettings": {
+                                                    "type": "JsonWriteSettings",
+                                                    "filePattern": "setOfObjects"
+                                                }
+                                            },
+                                            "enableStaging": false
+                                        },
+                                        "inputs": [
+                                            {
+                                                "referenceName": "ds_operaciones_json",
+                                                "type": "DatasetReference",
+                                                "parameters": {
+                                                    "carpeta": "config",
+                                                    "archivo": "fila_base.json"
+                                                }
+                                            }
+                                        ],
+                                        "outputs": [
+                                            {
+                                                "referenceName": "ds_operaciones_json",
+                                                "type": "DatasetReference",
+                                                "parameters": {
+                                                    "carpeta": {
+                                                        "value": "@concat('logs_ingesta/', variables('particion'))",
+                                                        "type": "Expression"
+                                                    },
+                                                    "archivo": {
+                                                        "value": "@concat(item().tabla, '_', pipeline().RunId, '.json')",
+                                                        "type": "Expression"
+                                                    }
+                                                }
+                                            }
+                                        ]
+                                    }
+                                ]
+                            }
+                        },
+                        {
+                            "name": "Registrar_Error_Fuente",
+                            "type": "Copy",
+                            "dependsOn": [
+                                {
+                                    "activity": "Consultar_Ventana",
+                                    "dependencyConditions": [
+                                        "Failed"
+                                    ]
+                                }
+                            ],
+                            "policy": {
+                                "timeout": "0.00:10:00",
+                                "retry": 2,
+                                "retryIntervalInSeconds": 30,
+                                "secureOutput": false,
+                                "secureInput": false
+                            },
+                            "userProperties": [],
+                            "typeProperties": {
+                                "source": {
+                                    "type": "JsonSource",
+                                    "storeSettings": {
+                                        "type": "AzureBlobFSReadSettings",
+                                        "recursive": false,
+                                        "enablePartitionDiscovery": false
+                                    },
+                                    "formatSettings": {
+                                        "type": "JsonReadSettings"
+                                    },
+                                    "additionalColumns": [
+                                        {
+                                            "name": "id_lote",
+                                            "value": {
+                                                "value": "@pipeline().RunId",
+                                                "type": "Expression"
+                                            }
+                                        },
+                                        {
+                                            "name": "pipeline",
+                                            "value": {
+                                                "value": "@pipeline().Pipeline",
+                                                "type": "Expression"
+                                            }
+                                        },
+                                        {
+                                            "name": "tabla",
+                                            "value": {
+                                                "value": "@item().tabla",
+                                                "type": "Expression"
+                                            }
+                                        },
+                                        {
+                                            "name": "capa",
+                                            "value": "bronze"
+                                        },
+                                        {
+                                            "name": "actividad",
+                                            "value": "Consultar_Ventana"
+                                        },
+                                        {
+                                            "name": "codigo_error",
+                                            "value": {
+                                                "value": "@string(activity('Consultar_Ventana').error.errorCode)",
+                                                "type": "Expression"
+                                            }
+                                        },
+                                        {
+                                            "name": "mensaje",
+                                            "value": {
+                                                "value": "@activity('Consultar_Ventana').error.message",
+                                                "type": "Expression"
+                                            }
+                                        },
+                                        {
+                                            "name": "fecha_utc",
+                                            "value": {
+                                                "value": "@utcNow()",
+                                                "type": "Expression"
+                                            }
+                                        }
+                                    ]
+                                },
+                                "sink": {
+                                    "type": "JsonSink",
+                                    "storeSettings": {
+                                        "type": "AzureBlobFSWriteSettings"
+                                    },
+                                    "formatSettings": {
+                                        "type": "JsonWriteSettings",
+                                        "filePattern": "setOfObjects"
+                                    }
+                                },
+                                "enableStaging": false
+                            },
+                            "inputs": [
+                                {
+                                    "referenceName": "ds_operaciones_json",
+                                    "type": "DatasetReference",
+                                    "parameters": {
+                                        "carpeta": "config",
+                                        "archivo": "fila_base.json"
+                                    }
+                                }
+                            ],
+                            "outputs": [
+                                {
+                                    "referenceName": "ds_operaciones_json",
+                                    "type": "DatasetReference",
+                                    "parameters": {
+                                        "carpeta": {
+                                            "value": "@concat('errores_pipeline/', variables('particion'))",
+                                            "type": "Expression"
+                                        },
+                                        "archivo": {
+                                            "value": "@concat(item().tabla, '_', pipeline().RunId, '.json')",
+                                            "type": "Expression"
+                                        }
+                                    }
+                                }
+                            ]
+                        },
+                        {
+                            "name": "Fallar_Fuente",
+                            "type": "Fail",
+                            "dependsOn": [
+                                {
+                                    "activity": "Registrar_Error_Fuente",
+                                    "dependencyConditions": [
+                                        "Succeeded"
+                                    ]
+                                }
+                            ],
+                            "userProperties": [],
+                            "typeProperties": {
+                                "message": {
+                                    "value": "@concat('Bronze ', item().tabla, ': ', activity('Consultar_Ventana').error.message)",
+                                    "type": "Expression"
+                                },
+                                "errorCode": "BRONZE_FUENTE"
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "name": "Registrar_Resumen_Lote",
+                "type": "Copy",
+                "dependsOn": [
+                    {
+                        "activity": "Por_Cada_Tabla",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "policy": {
+                    "timeout": "0.00:10:00",
+                    "retry": 2,
+                    "retryIntervalInSeconds": 30,
+                    "secureOutput": false,
+                    "secureInput": false
+                },
+                "userProperties": [],
+                "typeProperties": {
+                    "source": {
+                        "type": "JsonSource",
+                        "storeSettings": {
+                            "type": "AzureBlobFSReadSettings",
+                            "recursive": false,
+                            "enablePartitionDiscovery": false
+                        },
+                        "formatSettings": {
+                            "type": "JsonReadSettings"
+                        },
+                        "additionalColumns": [
+                            {
+                                "name": "id_lote",
+                                "value": {
+                                    "value": "@pipeline().RunId",
+                                    "type": "Expression"
+                                }
+                            },
+                            {
+                                "name": "pipeline",
+                                "value": {
+                                    "value": "@pipeline().Pipeline",
+                                    "type": "Expression"
+                                }
+                            },
+                            {
+                                "name": "estado",
+                                "value": "OK"
+                            },
+                            {
+                                "name": "tablas",
+                                "value": {
+                                    "value": "@string(length(pipeline().parameters.tablas))",
+                                    "type": "Expression"
+                                }
+                            },
+                            {
+                                "name": "inicio_utc",
+                                "value": {
+                                    "value": "@string(pipeline().TriggerTime)",
+                                    "type": "Expression"
+                                }
+                            },
+                            {
+                                "name": "fin_utc",
+                                "value": {
+                                    "value": "@utcNow()",
+                                    "type": "Expression"
+                                }
+                            },
+                            {
+                                "name": "duracion_total_s",
+                                "value": {
+                                    "value": "@string(div(sub(ticks(utcNow()), ticks(pipeline().TriggerTime)), 10000000))",
+                                    "type": "Expression"
+                                }
+                            }
+                        ]
+                    },
+                    "sink": {
+                        "type": "JsonSink",
+                        "storeSettings": {
+                            "type": "AzureBlobFSWriteSettings"
+                        },
+                        "formatSettings": {
+                            "type": "JsonWriteSettings",
+                            "filePattern": "setOfObjects"
+                        }
+                    },
+                    "enableStaging": false
+                },
+                "inputs": [
+                    {
+                        "referenceName": "ds_operaciones_json",
+                        "type": "DatasetReference",
+                        "parameters": {
+                            "carpeta": "config",
+                            "archivo": "fila_base.json"
+                        }
+                    }
+                ],
+                "outputs": [
+                    {
+                        "referenceName": "ds_operaciones_json",
+                        "type": "DatasetReference",
+                        "parameters": {
+                            "carpeta": {
+                                "value": "@concat('logs_ingesta/', variables('particion'))",
+                                "type": "Expression"
+                            },
+                            "archivo": {
+                                "value": "@concat('_resumen_', pipeline().RunId, '.json')",
+                                "type": "Expression"
+                            }
+                        }
+                    }
+                ]
+            }
+        ]
+    }
+}

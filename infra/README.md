@@ -29,6 +29,7 @@ Terraform crea en Microsoft Azure todos los recursos de la solución, con estado
 | `compute.tf` | Data Factory, workspace de Databricks y Access Connector |
 | `roles.tf` | Asignaciones de rol de mínimo privilegio por contenedor |
 | `diagnosticos.tf` | Registros de Data Factory y Databricks hacia Log Analytics |
+| `adf.tf` | Fase 3: linked services (Azure SQL y Data Lake con identidad administrada), datasets parametrizados, semillas de `operaciones/config/` y pipeline Bronze (JSON de `pipelines/bronze/`) |
 | `outputs.tf` | Nombres, URLs e ids que usan los scripts del pipeline |
 | `envs/<entorno>.backend.hcl` | Dónde vive el estado de cada entorno (generados por el bootstrap, sin secretos) |
 | `envs/<entorno>.tfvars.example` | Plantillas de variables; los `.tfvars` reales están en `.gitignore` |
@@ -125,6 +126,21 @@ Entra una vez al workspace desde el navegador (`terraform -chdir=infra output -r
 
 Comprueba que el workspace ofrece el tipo de nodo, arranca un clúster de nodo único y lo termina.
 
+### 8. Probar las conexiones de Data Factory (Fase 3)
+
+`adf.tf` crea las conexiones y los datasets con el mismo `.\infra\tf.ps1 dev plan` y `apply`. Para probarlas: Data Factory Studio → **Administrar** → **Servicios vinculados**:
+
+| Servicio vinculado | Prueba | Resultado esperado |
+| --- | --- | --- |
+| `ls_sql_logitrack` | **Probar conexión** | Correcto (requiere el paso 5) |
+| `ls_datalake` | **A la ruta de acceso de archivo** → **Sistema de archivos** = `bronze` (directorio vacío) → **Prueba de conexión** | Correcto |
+
+La prueba de `ls_datalake` *al servicio vinculado* falla con 403 y es lo esperado: lista todos los contenedores de la cuenta y Data Factory solo tiene permisos sobre `bronze` y `operaciones` (`roles.tf`).
+
+Si **Sistema de archivos** queda vacío, Data Factory prueba un contenedor llamado `testconnection`, que no existe ni tiene permisos, y también responde 403 (`AuthorizationPermissionMismatch`).
+
+No uses **Guardar** en el Studio: estos objetos los administra Terraform y un cambio manual se perdería en el siguiente `apply`.
+
 ## Entornos
 
 | | dev | prod |
@@ -184,6 +200,7 @@ Después de un `plan` de prod, `.\infra\tf.ps1 dev init` deja Terraform apuntand
 | `data_factory_nombre`, `data_factory_principal_id` | Despliegue de pipelines y permisos |
 | `databricks_url`, `databricks_workspace_id`, `databricks_tipo_nodo` | Notebooks y clústeres de trabajo |
 | `databricks_access_connector_id`, `databricks_access_connector_principal_id` | Credencial de almacenamiento de Unity Catalog |
+| `data_factory_linked_services`, `data_factory_datasets`, `data_factory_pipelines` | Nombres de las conexiones, datasets y pipelines de Data Factory |
 
 ## Seguridad
 

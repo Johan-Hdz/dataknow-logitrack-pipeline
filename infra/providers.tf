@@ -21,3 +21,6 @@ provider "azurerm" {
     }
   }
 }
+
+# Usa la misma sesión de Azure CLI y la misma suscripción (ARM_SUBSCRIPTION_ID) que azurerm
+provider "azapi" {}

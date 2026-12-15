@@ -1,9 +1,9 @@
 # pipelines
 
-Transformaciones de la arquitectura Medallion en PySpark y Delta Lake:
+Código de las tres capas de la arquitectura Medallion:
 
-- `bronze/`: ingesta incremental desde la fuente SQL con columnas de auditoría.
-- `silver/`: limpieza, tipado, deduplicación, integridad referencial, enmascaramiento y reporte de calidad.
-- `gold/`: modelo en estrella, reglas de negocio, agregaciones y KPIs ejecutivos.
+- [`bronze/`](bronze/README.md): pipeline de Data Factory que copia la fuente de Azure SQL a Parquet con columnas de auditoría, partición por fecha de ingesta y carga incremental.
+- `silver/` (PySpark y Delta Lake en Databricks): limpieza, tipado, deduplicación, integridad referencial, enmascaramiento y reporte de calidad.
+- `gold/` (PySpark y Delta Lake en Databricks): modelo en estrella, reglas de negocio, agregaciones y KPIs ejecutivos.
 
-Estado: pendiente (Fase 3).
+Estado: Bronze en construcción (Fase 3); Silver y Gold pendientes.

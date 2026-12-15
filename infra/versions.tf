@@ -10,6 +10,11 @@ terraform {
       source  = "hashicorp/random"
       version = "~> 3.7"
     }
+    # Solo para lo que azurerm no soporta (linked service de Azure SQL en su versión recomendada)
+    azapi = {
+      source  = "Azure/azapi"
+      version = "~> 2.14"
+    }
   }
 
   # Backend parcial: los valores vienen de envs/<entorno>.backend.hcl,

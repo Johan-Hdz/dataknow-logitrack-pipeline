@@ -8,6 +8,14 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 Autor: Joahan Hernández Granados
 
+### Added
+
+- 2026-12-14: `sql/04_verify_source_bronze.sql`: verifica que Data Factory solo tenga `db_datareader` y, por tabla, filas, rango de `fec_modificacion`, marcas en el futuro e índice sobre la marca de agua.
+- 2026-12-14: `infra/adf.tf`: linked services de Azure SQL (versión 2.0 del conector, con `azapi`) y del Data Lake con identidad administrada, datasets parametrizados, semillas de `operaciones/config/` y despliegue del pipeline Bronze. Proveedor `Azure/azapi ~> 2.14`.
+- 2026-12-14: Pipeline `pl_bronze_ingesta` (`pipelines/bronze/`): copia incremental por marca de agua de las 7 tablas a Parquet con 3 columnas de auditoría, partición `anio=/mes=/dia=`, log de ingesta, tabla de errores y resumen por lote; generado por `generar_pipeline.py`.
+- 2026-12-14: `tests/test_pipeline_bronze.py`: el JSON versionado coincide con el generador, cubre las 7 tablas, columnas de auditoría, ventana acotada y nombres y dependencias válidos.
+- 2026-12-14: Evidencias de la Fase 3 en `docs/evidencias/fase3/`.
+
 ### Changed
 
 - 2026-12-13: README: arquitectura real (SQL Server local solo para validar la Fase 1, Azure SQL como fuente del pipeline, Bronze en Parquet con Data Factory, Silver y Gold en Delta con Databricks), estados de herramientas sin servicios provisionales, carga a Azure SQL en la puesta en marcha y supuesto S-04 corregido (la prueba incremental usa cambios simulados en la fuente).
