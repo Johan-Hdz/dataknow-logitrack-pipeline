@@ -5,6 +5,8 @@ provider "registry.terraform.io/azure/azapi" {
   version     = "2.14.0"
   constraints = "~> 2.14"
   hashes = [
+    "h1:0Whv77IEb9ucr33q5hByYEiJc1HE33tPgfudaownkSk=",
+    "h1:F0e4DUU83Lud8mCN1CxtDd39VwwWfJuZnZ8oEFhTW78=",
     "h1:swCDLD5HqZVL56GuDHM26qiAPKARaxgXzdFbwDVjRVs=",
     "zh:037eecc3d75bd594c16b911ce5e7590fa8c81aa3e5a0c35c74da6d2533e401f6",
     "zh:1934365aac45ce429b9fd388e420a668516a199218c55266385c50b0bccd346d",
@@ -27,6 +29,8 @@ provider "registry.terraform.io/databricks/databricks" {
   constraints = "~> 1.147"
   hashes = [
     "h1:/Ab+kQ/6sm+qCsIYNsfwgDhxZKJsBiIRMTSjujcpMHE=",
+    "h1:UZ6N8fMMt3CkXWikqFrziAqjHNShZHpps2sWbKBx3xA=",
+    "h1:Wt5awjeVKyLHuhfi3rrEhLl7Sk6KbJC0OzOgQigTbcI=",
     "zh:1477b77c6b6591e354e9b1993618bf50d7d06b0ee23efe5f5713b56137c828f9",
     "zh:2cf910baa9408e28531890961d34ee7959c24d2de87b8b45f30bf64cfbf049f8",
     "zh:9e9f960789c62bdca0e2099b614024991fe4f08da8faddd05d21ae8b0c154073",
@@ -41,6 +45,7 @@ provider "registry.terraform.io/hashicorp/azurerm" {
   constraints = "~> 5.0"
   hashes = [
     "h1:RCzf0ed43PBpUBIxH6uli0knU0O1dJZa5jYGsT0qy24=",
+    "h1:r72F5/W3hFZ98Ljjvm3HXSVzVrFNBxd/nwWlJtr6msY=",
     "h1:wkoV9nFfR2lnslVtAf3BrKr4jw8Fc5rJwk0Yi2d2zmU=",
     "h1:zQhYJfjPBmXz9sRgxtgEy85UQaw00GEs7ozs5Jg90vY=",
     "zh:00ce79448baa899f9468bbf1dbf213457f58343337a81e94d5050740ba479aa1",
@@ -63,6 +68,7 @@ provider "registry.terraform.io/hashicorp/random" {
   constraints = "~> 3.7"
   hashes = [
     "h1:7uiStw0Rl9KOdX5UNMG/sp9nyadoD4LZekQTiYlYPhE=",
+    "h1:PYbnOqRuGn4c0/Ae1f7yOS/0zvmXNHFJRZjuF4KECnM=",
     "h1:PlW+UZ4EElQF3NQwf41KQwavFujab3Czc51zu9dyVM8=",
     "h1:g40qr7yDmIpaur4SsK5BcOda3HSo1RJ6zHVMqN4EJ+0=",
     "zh:05f4734c1f0be840b711b3eff259ebc5fca436784c728955b1678078466f48d7",

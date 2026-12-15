@@ -229,7 +229,21 @@ def fuente_de(df: DataFrame) -> list[str]:
     return [c for c in df.columns if not c.startswith("_")]
 
 
+LLAVES = {
+    "GEO_ZONAS": ["id_zona"],
+    "CLI_REMITENTES": ["id_remitente"],
+    "OPE_CONDUCTORES": ["cond_id"],
+    "TMS_ENVIOS": ["id_envio"],
+    "GPS_RUTAS": ["id_ruta"],
+    "CAL_DESTINATARIOS": ["id_calificacion"],
+    "DIR_NOVEDADES": ["id_novedad"],
+}
+
+
 def guardar(df: DataFrame, tabla: str, metricas: dict, rechazados: int, comentario: str) -> None:
+    # Un join que multiplica filas (por ejemplo, un catálogo con llaves repetidas) se detecta aquí
+    repetidas = df.groupBy(*LLAVES[tabla]).count().where("count > 1").count()
+    assert repetidas == 0, f"{tabla}: {repetidas} llaves repetidas antes de escribir Silver"
     destino = f"{CATALOGO}.silver.{tabla.lower()}"
     salida = (
         df.withColumnRenamed("_fecha_ingesta_utc", "bronze_fecha_ingesta_utc")
@@ -301,8 +315,12 @@ estrategia = {}
 df, metricas = deduplicar(leer_bronze(tabla), tabla, llave)
 perfil_nulos(df, tabla, estrategia)
 df, r_nulos = excluir_nulos_criticos(df, tabla, llave, estrategia, fuente_de(df))
-segmentos = seed("segmentos_cliente").select(
-    F.lower(F.trim("variante_fuente")).alias("_variante"), "segmento"
+# Las variantes difieren solo en mayúsculas ("Moto", "MOTO"): al normalizar la llave se repiten y
+# el join multiplicaría filas. Se deja una fila por variante normalizada.
+segmentos = (
+    seed("segmentos_cliente")
+    .select(F.lower(F.trim("variante_fuente")).alias("_variante"), "segmento")
+    .dropDuplicates(["_variante"])
 )
 sla = F.regexp_extract("sla_entrega_horas", r"^\s*(\d+)\s*(h|hrs|horas)?\s*$", 1)
 df = (
@@ -349,8 +367,12 @@ pii = {
     "num_doc_hash": "num_doc_hmac",
 }
 df, r_nulos = excluir_nulos_criticos(df, tabla, llave, estrategia, fuente, pii)
-vehiculos = seed("tipos_vehiculo").select(
-    F.lower(F.trim("variante_fuente")).alias("_variante"), F.col("categoria").alias("vehiculo")
+vehiculos = (
+    seed("tipos_vehiculo")
+    .select(
+        F.lower(F.trim("variante_fuente")).alias("_variante"), F.col("categoria").alias("vehiculo")
+    )
+    .dropDuplicates(["_variante"])
 )
 df = (
     df.withColumn("_variante", F.lower(F.trim("tip_vehiculo")))

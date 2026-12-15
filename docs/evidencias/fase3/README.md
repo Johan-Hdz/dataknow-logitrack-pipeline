@@ -6,11 +6,11 @@ Pipeline Bronze → Silver → Gold sobre Microsoft Azure (`centralus`), entorno
 
 | Entregable del enunciado | Ubicación | Evidencia |
 | --- | --- | --- |
-| Código completo de las tres capas en `/pipelines` | [`pipelines/`](../../../pipelines/) | En construcción |
+| Código completo de las tres capas en `/pipelines` | [`pipelines/`](../../../pipelines/) | Bronze, Silver, Gold y pruebas |
 | Tabla de errores del pipeline con al menos un registro de prueba | `operaciones/errores_pipeline/` | Bronze: capturas 14 y 15 |
-| Reporte de calidad de datos de Silver con métricas de una ejecución | Contenedor `operaciones` | Pendiente |
-| Tres o más tablas o vistas de agregación en Gold, documentadas | Contenedor `gold` | Pendiente |
-| Resultados de cinco pruebas de calidad con aprobación o fallo | Contenedor `operaciones` | Pendiente |
+| Reporte de calidad de datos de Silver con métricas de una ejecución | `operaciones.calidad_silver_tablas` y `calidad_silver_columnas` | Capturas 20 y 22 |
+| Tres o más tablas o vistas de agregación en Gold, documentadas | `logitrack_dev.gold` y [`pipelines/gold/README.md`](../../../pipelines/gold/README.md) | Captura 23 |
+| Resultados de cinco pruebas de calidad con aprobación o fallo | `operaciones.pruebas_calidad` | Captura 24 |
 
 ## Bronze
 
@@ -97,3 +97,37 @@ Terraform ([`infra/unity_catalog.tf`](../../../infra/unity_catalog.tf)) crea la 
 El notebook [`validar_unity_catalog.py`](../../../pipelines/unity_catalog/validar_unity_catalog.py) pasa 13 comprobaciones: las 4 ubicaciones, la lectura de Bronze conciliada tabla por tabla con los logs de Data Factory (2 013 300 envíos = carga inicial + incremental), la escritura en Bronze bloqueada y una tabla administrada de `silver` guardada en el contenedor `silver`.
 
 ![Validación de Unity Catalog](18_uc_validacion.png)
+
+### 7. Capa Silver (pasos 3.8 y 3.9)
+
+Notebook [`silver_transformar.py`](../../../pipelines/silver/silver_transformar.py): las 7 tablas de `logitrack_dev.silver` en Delta, sin duplicados, tipadas, con integridad referencial y sin PII directa. Reglas, estrategia de nulos y tratamiento de PII en [`pipelines/silver/README.md`](../../../pipelines/silver/README.md).
+
+![Tablas de Silver en Unity Catalog](19_silver_tablas.png)
+
+Reporte de calidad por ejecución (`operaciones.calidad_silver_tablas`): filas de Bronze, duplicados exactos, versiones reemplazadas, rechazados, filas en Silver y % de registros conformes.
+
+![Reporte de calidad de Silver](20_silver_calidad.png)
+
+Tabla de errores del pipeline (`operaciones.err_pipeline`): registros rechazados en Silver con su regla y motivo, más el error de prueba de Bronze (`TABLA_INEXISTENTE`).
+
+![Tabla de errores](21_silver_errores.png)
+
+Porcentaje de nulos por columna con su clasificación (crítica, no crítica o estructural) y la estrategia aplicada (`operaciones.calidad_silver_columnas`).
+
+![Nulos por columna y estrategia](22_silver_nulos.png)
+
+## Gold
+
+### 8. Modelo dimensional, agregaciones y KPIs (pasos 3.10 y 3.11)
+
+Notebook [`gold_transformar.py`](../../../pipelines/gold/gold_transformar.py), ejecutado en 65 s con cómputo serverless: 4 dimensiones, 5 hechos con las reglas R2 a R12, 5 agregaciones que responden a las necesidades del negocio y `kpi_ejecutivos`. `fact_envios` (1 987 667 envíos) y `fact_trazabilidad_envio` (4 823 060 eventos) se particionan por mes; el resto usa clustering líquido. Definiciones y linaje de 5 campos calculados en [`pipelines/gold/README.md`](../../../pipelines/gold/README.md).
+
+![Tablas de Gold con filas y optimización](23_gold_tablas.png)
+
+### 9. Pruebas de calidad (paso 3.12)
+
+Notebook [`pruebas_calidad.py`](../../../pipelines/calidad/pruebas_calidad.py): 10 verificaciones (Q1 a Q9, Q6 en dos partes) sobre Silver y Gold, guardadas en `operaciones.pruebas_calidad`. El notebook termina con error si alguna falla; esta ejecución terminó sin error, así que todas quedaron **APROBADAS** (la captura muestra las primeras filas).
+
+En la primera ejecución, Q1 falló: Silver tenía envíos repetidos porque dos catálogos de referencia tenían variantes que solo diferían en mayúsculas y multiplicaban filas en un join. Se corrigió en Silver y se agregó una guarda de llaves únicas; esta captura es posterior a la corrección.
+
+![Resultado de las pruebas de calidad](24_pruebas_calidad.png)

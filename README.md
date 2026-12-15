@@ -38,7 +38,7 @@ La primera elección fue `southcentralus`, la permitida más cercana a México. 
 | --- | --- | --- |
 | 1 | Generación de datos sintéticos y modelo relacional | Completa — [evidencias](docs/evidencias/fase1/README.md) |
 | 2 | Infraestructura como código | Completa — [evidencias](docs/evidencias/fase2/README.md) |
-| 3 | Pipeline Medallion (Bronze, Silver, Gold) | En curso (Sprint 4) |
+| 3 | Pipeline Medallion (Bronze, Silver, Gold) | Completa — [evidencias](docs/evidencias/fase3/README.md) |
 | 4 | Orquestación | Pendiente |
 | 5 | Gobierno, seguridad y calidad | Pendiente |
 
@@ -52,10 +52,11 @@ flowchart LR
     FILES -->|"load.py --destino local<br/>(Fase 1: validación)"| LOCAL[("SQL Server Express<br/>local")]
     FILES -->|"load.py --destino azure<br/>(Fase 2: carga de la fuente)"| SRC[("Fuente del pipeline<br/>Azure SQL Database<br/>logitrack_source")]
     SRC -->|"Copy de Data Factory<br/>incremental por fec_modificacion"| BRZ["Bronze<br/>ADLS Gen2 · Parquet"]
-    BRZ --> SLV["Silver<br/>Delta · limpieza, HMAC, calidad"]
+    BRZ -->|"Unity Catalog<br/>(solo lectura)"| SLV["Silver<br/>Delta · limpieza, HMAC, calidad"]
     SLV --> GLD["Gold<br/>Delta · modelo estrella y KPIs"]
     ADF["Azure Data Factory<br/>diario 02:00 America/Bogota"] -. orquesta .-> BRZ & SLV & GLD
-    DBX["Azure Databricks<br/>Job Cluster nodo único"] -. procesa .-> SLV & GLD
+    DBX["Azure Databricks<br/>nodo único + serverless"] -. procesa .-> SLV & GLD
+    OPS["operaciones<br/>errores · calidad · logs"] -. registra .- BRZ & SLV & GLD
     KV["Key Vault"] -. secretos .-> ADF & DBX
     MON["Log Analytics + Action Group"] -. alertas .-> ADF
 ```
@@ -77,7 +78,7 @@ flowchart LR
 | Capa | Formato | Escribe | Por qué |
 | --- | --- | --- | --- |
 | Bronze | Parquet, particionado por fecha de ingesta (`anio=/mes=/dia=`) | Data Factory (actividad Copy) | Copy escribe Parquet de forma nativa; Delta solo con Mapping Data Flows, descartados por costo y mantenimiento. Bronze solo anexa: no necesita `MERGE`. El enunciado acepta Parquet o Delta. Databricks solo lee `bronze` (`infra/roles.tf`) |
-| Silver y Gold | Delta Lake | Databricks | `MERGE` idempotente, control de esquema y versionado (*time travel*) |
+| Silver y Gold | Delta Lake en Unity Catalog (`logitrack_<entorno>`) | Databricks | Reconstrucción completa desde la capa anterior con sobrescritura atómica: idempotente sin `MERGE`. Control de esquema y versionado (*time travel*) |
 | Operación | JSON y Delta en el contenedor `operaciones` | Data Factory y Databricks | Marcas de agua, logs de ingesta, tabla de errores y reportes de calidad |
 
 ## 4. Estructura del repositorio
@@ -87,7 +88,7 @@ flowchart LR
 | `data-generation/` | Generador de datos sintéticos y `config.yaml` (volúmenes, fechas, semilla) |
 | `sql/` | DDL de la base fuente `logitrack_source` (T-SQL) |
 | `infra/` | Código Terraform y README de despliegue |
-| `pipelines/` | Transformaciones Bronze, Silver y Gold (PySpark y Delta) |
+| `pipelines/` | Bronze (pipeline de Data Factory), Unity Catalog, Silver y Gold (notebooks PySpark y Delta) y pruebas de calidad; ver [`pipelines/README.md`](pipelines/README.md) |
 | `orchestration/` | Definición del pipeline del orquestador |
 | `docs/` | Diagrama ER, arquitectura, catálogo de datos, linaje y evidencias |
 | `tests/` | Pruebas con pytest |
@@ -106,12 +107,12 @@ flowchart LR
 | Calidad de código | Ruff, pytest, pre-commit | Definido |
 | Secretos | Key Vault en la nube; `.env` local ignorado; gitleaks en pre-commit | Definido |
 | IaC | Terraform + `azurerm`, estado en Azure Blob con autenticación de Entra ID | Desplegado (Fase 2) |
-| Procesamiento | Azure Databricks Premium con Unity Catalog, Job Cluster de nodo único de 4 núcleos (cuota regional: 6 vCPU) | Desplegado (Fase 2); notebooks en Fase 3 |
+| Procesamiento | Azure Databricks Premium con Unity Catalog: Silver en clúster de nodo único de 4 núcleos (cuota regional: 6 vCPU); Gold y pruebas en cómputo serverless | Desplegado; notebooks en Fase 3 |
 | Fuente del pipeline | Azure SQL Database serverless, solo Entra ID, mismo DDL; 2 563 000 filas | Desplegada y cargada (Fase 2) |
-| Ingesta Bronze | Data Factory, actividad Copy con identidad administrada, incremental por marca de agua | Fase 3 |
+| Ingesta Bronze | Data Factory, actividad Copy con identidad administrada, incremental por marca de agua | Fase 3 (completa) |
 | Orquestación | Azure Data Factory | Desplegado (Fase 2); pipeline diario en Fase 4 |
 | Monitoreo y alertas | Log Analytics Workspace, reglas de alerta y Action Group por correo | Fase 4 |
-| Calidad de datos | Validaciones propias en PySpark con reglas en YAML | Fase 3 |
+| Calidad de datos | Validaciones propias en PySpark: reglas de Silver (A1 a A11), reporte de calidad por ejecución y 10 pruebas automatizadas (Q1 a Q9) | Fase 3 (completa) |
 | Documentación | Markdown y Mermaid (ER, arquitectura, flujo) | Definido |
 
 ## 6. Puesta en marcha local
