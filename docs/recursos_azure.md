@@ -34,7 +34,7 @@ La solución crea 34 recursos con Terraform en el entorno `dev` y 4 con el scrip
 | Regla de firewall SQL | `AllowAllWindowsAzureIps` | centralus | Permite a Data Factory conectarse a SQL (regla especial `0.0.0.0`) | `sql.tf` |
 | Política de auditoría SQL | Extended auditing policy del servidor | centralus | Envía las consultas auditadas a Log Analytics | `sql.tf` |
 | Diagnósticos (5) | `diag-a-log-analytics` en el Data Lake, Key Vault, SQL `master`, Data Factory y Databricks | centralus | Registros y auditoría hacia Log Analytics | `datalake.tf`, `keyvault.tf`, `sql.tf`, `diagnosticos.tf` |
-| Asignaciones de rol (10) | Ver la tabla de permisos | — | Mínimo privilegio por componente | `datalake.tf`, `keyvault.tf`, `roles.tf` |
+| Asignaciones de rol (11) | Ver la tabla de permisos | — | Mínimo privilegio por componente | `datalake.tf`, `keyvault.tf`, `roles.tf` |
 | Sufijo aleatorio | `8u4p` | — | Hace únicos los nombres globales; queda fijo en el estado | `main.tf` |
 
 ## Permisos (asignaciones de rol)
@@ -49,6 +49,7 @@ La solución crea 34 recursos con Terraform en el entorno `dev` y 4 con el scrip
 | Data Factory | `db_datareader` (rol de base de datos) | `logitrack_source` | Leer la fuente; se aplica con T-SQL (output `sql_permisos_data_factory`) |
 | Access Connector | Storage Blob Data Reader | Contenedor `bronze` | Leer Bronze sin poder modificarla |
 | Access Connector | Storage Blob Data Contributor | Contenedores `silver`, `gold` y `operaciones` | Escribir las capas transformadas y los reportes |
+| Access Connector | Storage Blob Delegator | Cuenta del Data Lake | Solo pedir la clave de delegación con la que Unity Catalog firma credenciales temporales; no da acceso a datos (Fase 3, paso 3.7) |
 
 ## Recursos creados fuera de Terraform
 

@@ -202,3 +202,11 @@ variable "databricks_tipo_nodo" {
   type        = string
   default     = "Standard_D4ds_v4"
 }
+
+# --- Fase 3: Unity Catalog ---
+
+variable "unity_catalog_habilitado" {
+  description = "Crea en el workspace la credencial, las ubicaciones externas, el catálogo, los esquemas, el clúster de desarrollo y los notebooks. false en un entorno cuyo workspace aún no existe (plan de prod)."
+  type        = bool
+  default     = true
+}

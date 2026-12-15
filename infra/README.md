@@ -29,6 +29,10 @@ Terraform crea en Microsoft Azure todos los recursos de la solución, con estado
 | `compute.tf` | Data Factory, workspace de Databricks y Access Connector |
 | `roles.tf` | Asignaciones de rol de mínimo privilegio por contenedor |
 | `diagnosticos.tf` | Registros de Data Factory y Databricks hacia Log Analytics |
+| `unity_catalog.tf` | Fase 3: credencial de almacenamiento, ubicaciones externas, catálogo `logitrack_<entorno>`, esquemas, clúster de desarrollo y notebooks de Databricks (proveedor `databricks`) |
+| `silver.tf` | Fase 3: seeds en `operaciones/seeds/`, clave HMAC (Key Vault y ámbito de secretos de Databricks) y notebook de Silver |
+| `gold.tf` | Fase 3: notebooks de Gold y de pruebas de calidad |
+| `adf.tf` | Fase 3: linked services (Azure SQL y Data Lake con identidad administrada), datasets parametrizados, semillas de `operaciones/config/` y pipeline Bronze (JSON de `pipelines/bronze/`) |
 | `outputs.tf` | Nombres, URLs e ids que usan los scripts del pipeline |
 | `envs/<entorno>.backend.hcl` | Dónde vive el estado de cada entorno (generados por el bootstrap, sin secretos) |
 | `envs/<entorno>.tfvars.example` | Plantillas de variables; los `.tfvars` reales están en `.gitignore` |
@@ -125,6 +129,29 @@ Entra una vez al workspace desde el navegador (`terraform -chdir=infra output -r
 
 Comprueba que el workspace ofrece el tipo de nodo, arranca un clúster de nodo único y lo termina.
 
+### 8. Probar las conexiones de Data Factory (Fase 3)
+
+`adf.tf` crea las conexiones y los datasets con el mismo `.\infra\tf.ps1 dev plan` y `apply`. Para probarlas: Data Factory Studio → **Administrar** → **Servicios vinculados**:
+
+| Servicio vinculado | Prueba | Resultado esperado |
+| --- | --- | --- |
+| `ls_sql_logitrack` | **Probar conexión** | Correcto (requiere el paso 5) |
+| `ls_datalake` | **A la ruta de acceso de archivo** → **Sistema de archivos** = `bronze` (directorio vacío) → **Prueba de conexión** | Correcto |
+
+La prueba de `ls_datalake` *al servicio vinculado* falla con 403 y es lo esperado: lista todos los contenedores de la cuenta y Data Factory solo tiene permisos sobre `bronze` y `operaciones` (`roles.tf`).
+
+Si **Sistema de archivos** queda vacío, Data Factory prueba un contenedor llamado `testconnection`, que no existe ni tiene permisos, y también responde 403 (`AuthorizationPermissionMismatch`).
+
+No uses **Guardar** en el Studio: estos objetos los administra Terraform y un cambio manual se perdería en el siguiente `apply`.
+
+### 9. Unity Catalog (Fase 3)
+
+`unity_catalog.tf` usa el proveedor `databricks` con la sesión de Azure CLI. Requisitos: haber entrado una vez al workspace (paso 7) y que el workspace tenga Unity Catalog habilitado automáticamente; en ese caso los administradores del workspace pueden crear credenciales, ubicaciones externas y catálogos.
+
+En un entorno cuyo workspace aún no existe (el `plan` de prod), `unity_catalog_habilitado = false` en su `.tfvars`.
+
+Validación: en el workspace, abre `/Shared/dataknow/unity_catalog/validar_unity_catalog`, conéctalo al clúster `dev-dataknow-<entorno>-cus` y ejecuta todo. Detalle en [`pipelines/unity_catalog/README.md`](../pipelines/unity_catalog/README.md).
+
 ## Entornos
 
 | | dev | prod |
@@ -184,6 +211,8 @@ Después de un `plan` de prod, `.\infra\tf.ps1 dev init` deja Terraform apuntand
 | `data_factory_nombre`, `data_factory_principal_id` | Despliegue de pipelines y permisos |
 | `databricks_url`, `databricks_workspace_id`, `databricks_tipo_nodo` | Notebooks y clústeres de trabajo |
 | `databricks_access_connector_id`, `databricks_access_connector_principal_id` | Credencial de almacenamiento de Unity Catalog |
+| `unity_catalog` | Catálogo, esquemas, ubicaciones externas, credencial e id del clúster de desarrollo |
+| `data_factory_linked_services`, `data_factory_datasets`, `data_factory_pipelines` | Nombres de las conexiones, datasets y pipelines de Data Factory |
 
 ## Seguridad
 

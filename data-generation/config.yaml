@@ -16,7 +16,6 @@ semilla: 42
 fechas:
   inicio: 2025-12-01
   fin: 2026-11-30
-  dias_reservados_incremental: 7   # última semana: lotes para probar la carga incremental de Bronze
   zona_horaria: America/Bogota     # UTC-5, sin horario de verano
   fundacion_empresa: 2016-01-01    # límite inferior válido de fechas (A4)
 

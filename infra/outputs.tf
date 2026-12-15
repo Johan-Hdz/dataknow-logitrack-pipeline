@@ -133,3 +133,38 @@ output "recursos" {
     access_connector     = { nombre = azurerm_databricks_access_connector.datalake.name, id = azurerm_databricks_access_connector.datalake.id }
   }
 }
+
+output "data_factory_linked_services" {
+  description = "Linked services de Data Factory (paso 3.3): fuente SQL y Data Lake."
+  value = {
+    sql_fuente = azapi_resource.sql_fuente.name
+    datalake   = azurerm_data_factory_linked_service_data_lake_storage_gen2.datalake.name
+  }
+}
+
+output "data_factory_datasets" {
+  description = "Datasets parametrizados de Data Factory (paso 3.3)."
+  value = {
+    sql_consulta     = azurerm_data_factory_dataset_azure_sql_table.sql_consulta.name
+    bronze_parquet   = azurerm_data_factory_dataset_parquet.bronze.name
+    operaciones_json = azurerm_data_factory_custom_dataset.operaciones_json.name
+  }
+}
+
+output "data_factory_pipelines" {
+  description = "Pipelines de Data Factory (paso 3.4)."
+  value = {
+    bronze = azapi_resource.pipeline_bronze.name
+  }
+}
+
+output "unity_catalog" {
+  description = "Objetos de Unity Catalog (paso 3.7): catálogo, esquemas, ubicaciones externas y clúster de desarrollo."
+  value = var.unity_catalog_habilitado ? {
+    catalogo             = databricks_catalog.logitrack[0].name
+    esquemas             = [for e in databricks_schema.capas : "${e.catalog_name}.${e.name}"]
+    ubicaciones_externas = { for k, v in databricks_external_location.contenedores : k => v.name }
+    credencial           = databricks_storage_credential.datalake[0].name
+    cluster_desarrollo   = databricks_cluster.desarrollo[0].cluster_id
+  } : null
+}

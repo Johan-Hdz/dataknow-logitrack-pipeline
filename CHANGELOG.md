@@ -6,6 +6,37 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-14 — Fase 3 completa
+
+Autor: Joahan Hernández Granados
+
+### Added
+
+- 2026-12-14: `sql/04_verify_source_bronze.sql`: verifica que Data Factory solo tenga `db_datareader` y, por tabla, filas, rango de `fec_modificacion`, marcas en el futuro e índice sobre la marca de agua.
+- 2026-12-14: `infra/adf.tf`: linked services de Azure SQL (versión 2.0 del conector, con `azapi`) y del Data Lake con identidad administrada, datasets parametrizados, semillas de `operaciones/config/` y despliegue del pipeline Bronze. Proveedor `Azure/azapi ~> 2.14`.
+- 2026-12-14: Pipeline `pl_bronze_ingesta` (`pipelines/bronze/`): copia incremental por marca de agua de las 7 tablas a Parquet con 3 columnas de auditoría, partición `anio=/mes=/dia=`, log de ingesta, tabla de errores y resumen por lote; generado por `generar_pipeline.py`.
+- 2026-12-14: `tests/test_pipeline_bronze.py`: el JSON versionado coincide con el generador, cubre las 7 tablas, columnas de auditoría, ventana acotada y nombres y dependencias válidos.
+- 2026-12-14: Evidencias de la Fase 3 en `docs/evidencias/fase3/`.
+- 2026-12-14: `pipelines/bronze/resumen_ingesta.ps1`: conciliación de la ingesta por tabla (filas, tamaño, duración, marcas) y errores del día, leídos del Data Lake con Entra ID.
+- 2026-12-14: `sql/05_simulate_changes.sql`: simula un lote de operación en la fuente para probar la carga incremental.
+- 2026-12-14: `infra/unity_catalog.tf` (proveedor `databricks ~> 1.147`): credencial con el Access Connector, ubicaciones externas por contenedor (Bronze de solo lectura), catálogo `logitrack_<entorno>`, esquemas `bronze`, `silver`, `gold` y `operaciones`, clúster de desarrollo de nodo único y notebook `pipelines/unity_catalog/validar_unity_catalog.py`; variable `unity_catalog_habilitado`.
+- 2026-12-14: Rol Storage Blob Delegator sobre la cuenta del Data Lake para el Access Connector (`infra/roles.tf`): Unity Catalog firma con él las credenciales temporales; no da acceso a datos.
+- 2026-12-14: Silver (`pipelines/silver/silver_transformar.py` e `infra/silver.tf`): deduplicación (A1, A2), estrategia de nulos por columna, reglas A3 a A10, integridad referencial, PII con HMAC-SHA256 y redacción (A11), tabla de errores `operaciones.err_pipeline` y reporte de calidad por ejecución; seeds en el Data Lake y clave HMAC en Key Vault.
+- 2026-12-14: Gold (`pipelines/gold/gold_transformar.py`): 4 dimensiones, 5 hechos con las reglas R2 a R12, 5 agregaciones, `kpi_ejecutivos` y linaje de 5 campos; pruebas de calidad Q1 a Q9 (`pipelines/calidad/pruebas_calidad.py`); notebooks desplegados con `infra/gold.tf`.
+- 2026-12-14: Capa Bronze completa: carga inicial conciliada (2 563 000 filas), carga incremental (1 305 filas), idempotencia (0 filas) y registro de prueba en la tabla de errores; evidencias 07 a 15.
+
+### Fixed
+
+- 2026-12-14: Silver multiplicaba filas al unir catálogos cuyas variantes solo difieren en mayúsculas (`tipos_vehiculo`, `segmentos_cliente`); la prueba Q1 lo detectó. Se deduplica la llave normalizada y una guarda impide escribir tablas con llaves repetidas.
+- 2026-12-14: Unity Catalog no podía firmar credenciales temporales con roles solo por contenedor; se agregó Storage Blob Delegator sobre la cuenta.
+- 2026-12-14: Linked service de Azure SQL vacío con `azurerm_data_factory_linked_custom_service`; se despliega con `azapi`.
+
+### Changed
+
+- 2026-12-14: README: Fase 3 completa; Silver y Gold se reconstruyen con sobrescritura atómica (no `MERGE`); calidad con validaciones propias en PySpark (no YAML); procesamiento en clúster de nodo único y serverless; versión 0.4.0.
+- 2026-12-14: `data-generation/config.yaml`: se retira `dias_reservados_incremental`, que el generador nunca usó; la carga incremental se prueba con `sql/05_simulate_changes.sql`.
+- 2026-12-13: README: arquitectura real (SQL Server local solo para validar la Fase 1, Azure SQL como fuente del pipeline, Bronze en Parquet con Data Factory, Silver y Gold en Delta con Databricks), estados de herramientas sin servicios provisionales, carga a Azure SQL en la puesta en marcha y supuesto S-04 corregido (la prueba incremental usa cambios simulados en la fuente).
+
 ## [0.3.0] - 2026-12-13 — Fase 2 completa
 
 Autor: Joahan Hernández Granados
