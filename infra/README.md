@@ -30,6 +30,7 @@ Terraform crea en Microsoft Azure todos los recursos de la solución, con estado
 | `roles.tf` | Asignaciones de rol de mínimo privilegio por contenedor |
 | `diagnosticos.tf` | Registros de Data Factory y Databricks hacia Log Analytics |
 | `unity_catalog.tf` | Fase 3: credencial de almacenamiento, ubicaciones externas, catálogo `logitrack_<entorno>`, esquemas, clúster de desarrollo y notebooks de Databricks (proveedor `databricks`) |
+| `silver.tf` | Fase 3: seeds en `operaciones/seeds/`, clave HMAC (Key Vault y ámbito de secretos de Databricks) y notebook de Silver |
 | `adf.tf` | Fase 3: linked services (Azure SQL y Data Lake con identidad administrada), datasets parametrizados, semillas de `operaciones/config/` y pipeline Bronze (JSON de `pipelines/bronze/`) |
 | `outputs.tf` | Nombres, URLs e ids que usan los scripts del pipeline |
 | `envs/<entorno>.backend.hcl` | Dónde vive el estado de cada entorno (generados por el bootstrap, sin secretos) |

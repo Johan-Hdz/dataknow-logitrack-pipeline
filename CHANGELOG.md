@@ -19,6 +19,7 @@ Autor: Joahan Hernández Granados
 - 2026-12-14: `sql/05_simulate_changes.sql`: simula un lote de operación en la fuente para probar la carga incremental.
 - 2026-12-14: `infra/unity_catalog.tf` (proveedor `databricks ~> 1.147`): credencial con el Access Connector, ubicaciones externas por contenedor (Bronze de solo lectura), catálogo `logitrack_<entorno>`, esquemas `bronze`, `silver`, `gold` y `operaciones`, clúster de desarrollo de nodo único y notebook `pipelines/unity_catalog/validar_unity_catalog.py`; variable `unity_catalog_habilitado`.
 - 2026-12-14: Rol Storage Blob Delegator sobre la cuenta del Data Lake para el Access Connector (`infra/roles.tf`): Unity Catalog firma con él las credenciales temporales; no da acceso a datos.
+- 2026-12-14: Silver (`pipelines/silver/silver_transformar.py` e `infra/silver.tf`): deduplicación (A1, A2), estrategia de nulos por columna, reglas A3 a A10, integridad referencial, PII con HMAC-SHA256 y redacción (A11), tabla de errores `operaciones.err_pipeline` y reporte de calidad por ejecución; seeds en el Data Lake y clave HMAC en Key Vault.
 - 2026-12-14: Capa Bronze completa: carga inicial conciliada (2 563 000 filas), carga incremental (1 305 filas), idempotencia (0 filas) y registro de prueba en la tabla de errores; evidencias 07 a 15.
 
 ### Changed

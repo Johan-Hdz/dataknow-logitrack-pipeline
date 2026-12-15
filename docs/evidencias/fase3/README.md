@@ -83,3 +83,17 @@ Conciliación con [`pipelines/bronze/resumen_ingesta.ps1`](../../../pipelines/br
 Registro de prueba en `operaciones/errores_pipeline/anio=2026/mes=12/dia=14/`: lote, tabla, actividad, código (`2100`, fallo en el origen) y mensaje de SQL Server. Es el registro de prueba que pide el enunciado para la tabla de errores.
 
 ![Registro en la tabla de errores](15_tabla_errores.png)
+
+## Silver
+
+### 6. Unity Catalog (paso 3.7)
+
+Terraform ([`infra/unity_catalog.tf`](../../../infra/unity_catalog.tf)) crea la credencial con el Access Connector, una ubicación externa por contenedor (Bronze de solo lectura), el catálogo `logitrack_dev` y sus esquemas. En las capturas se cubrió el correo del propietario.
+
+![Catálogo logitrack_dev con sus esquemas](16_uc_catalogo.png)
+
+![Ubicaciones externas por contenedor](17_uc_ubicaciones_externas.png)
+
+El notebook [`validar_unity_catalog.py`](../../../pipelines/unity_catalog/validar_unity_catalog.py) pasa 13 comprobaciones: las 4 ubicaciones, la lectura de Bronze conciliada tabla por tabla con los logs de Data Factory (2 013 300 envíos = carga inicial + incremental), la escritura en Bronze bloqueada y una tabla administrada de `silver` guardada en el contenedor `silver`.
+
+![Validación de Unity Catalog](18_uc_validacion.png)
