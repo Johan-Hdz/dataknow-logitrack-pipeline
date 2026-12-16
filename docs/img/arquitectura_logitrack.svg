@@ -1,0 +1,189 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 856" width="1100" height="856" font-family="Segoe UI, Helvetica Neue, Arial, sans-serif" role="img" aria-labelledby="t d" xmlns:c2pa="http://c2pa.org/manifest">
+<title id="t">Arquitectura del pipeline de datos de LogiTrack</title>
+<desc id="d">Del generador de datos en Python y la base local se carga Azure SQL; Data Factory copia a Bronze, Databricks procesa Silver y Gold en el Data Lake; Key Vault, Log Analytics y alertas apoyan seguridad y monitoreo; Terraform crea todo.</desc>
+<defs>
+<filter id="sh" x="-5%" y="-5%" width="110%" height="125%"><feDropShadow dx="0" dy="2" stdDeviation="3" flood-color="#0F172A" flood-opacity=".13"/></filter>
+<marker id="mb" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#185FA5"/></marker>
+<marker id="mn" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#1F3A5F"/></marker>
+<marker id="mt" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#0F766E"/></marker>
+<marker id="mp" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#5B4B8A"/></marker>
+<marker id="mg" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#64748B"/></marker>
+<style>
+.flow{stroke-dasharray:7 6;animation:fl 1s linear infinite}
+.ctl{stroke-dasharray:3 5;animation:fl2 2.4s linear infinite}
+@keyframes fl{to{stroke-dashoffset:-13}}
+@keyframes fl2{to{stroke-dashoffset:-8}}
+@media (prefers-reduced-motion:reduce){.flow,.ctl{animation:none}.pk{display:none}}
+</style>
+</defs>
+<rect x="0" y="0" width="1100" height="856" rx="14" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1"/>
+<text x="24" y="36" font-size="22" font-weight="700" fill="#14233A" text-anchor="start" >LogiTrack · Arquitectura del pipeline de datos</text>
+<text x="24" y="58" font-size="12.5" font-weight="400" fill="#64748B" text-anchor="start" >Medallion sobre Azure con Terraform, Data Factory y Databricks · los datos avanzan de izquierda a derecha</text>
+<rect x="20" y="96" width="190" height="132" rx="10" fill="#F1F5F9" stroke="#64748B" stroke-width="1.2" filter="url(#sh)"/>
+<text x="115" y="118" font-size="13" font-weight="700" fill="#14233A" text-anchor="middle" >Terraform</text>
+<text x="115" y="136" font-size="11" font-weight="400" fill="#475569" text-anchor="middle" >azurerm · azapi · databricks</text>
+<text x="115" y="152" font-size="11" font-weight="400" fill="#475569" text-anchor="middle" >estado remoto en Azure Blob</text>
+<line x1="36" y1="164" x2="194" y2="164" stroke="#CBD5E1" stroke-width="1"/>
+<text x="115" y="183" font-size="13" font-weight="700" fill="#14233A" text-anchor="middle" >GitHub Actions (CI)</text>
+<text x="115" y="201" font-size="11" font-weight="400" fill="#475569" text-anchor="middle" >pre-commit · pytest</text>
+<text x="115" y="216" font-size="11" font-weight="400" fill="#475569" text-anchor="middle" >terraform validate</text>
+<rect x="20" y="246" width="190" height="454" rx="14" fill="#F3F4F6" stroke="#A9B2BD" stroke-width="1"/>
+<text x="36" y="268" font-size="11" font-weight="700" fill="#64748B" text-anchor="start" letter-spacing=".6">FASE 1 · ORIGEN (LOCAL)</text>
+<rect x="35" y="290" width="160" height="76" rx="10" fill="#FFFFFF" stroke="#6B7785" stroke-width="1.2" filter="url(#sh)"/>
+<text x="115" y="314" font-size="12.5" font-weight="700" fill="#14233A" text-anchor="middle" >Generador Python</text>
+<text x="115" y="333" font-size="11" font-weight="400" fill="#475569" text-anchor="middle" >semilla fija · config.yaml</text>
+<text x="115" y="349" font-size="11" font-weight="400" fill="#475569" text-anchor="middle" >catálogos en seeds/</text>
+<rect x="35" y="432" width="160" height="76" rx="10" fill="#FFFFFF" stroke="#6B7785" stroke-width="1.2" filter="url(#sh)"/>
+<text x="115" y="456" font-size="12.5" font-weight="700" fill="#14233A" text-anchor="middle" >Archivos sintéticos</text>
+<text x="115" y="475" font-size="11" font-weight="400" fill="#475569" text-anchor="middle" >CSV · JSON Lines · Parquet</text>
+<text x="115" y="491" font-size="11" font-weight="400" fill="#475569" text-anchor="middle" >2 563 000 filas</text>
+<rect x="35" y="574" width="160" height="76" rx="10" fill="#FFFFFF" stroke="#6B7785" stroke-width="1.2" filter="url(#sh)"/>
+<text x="115" y="598" font-size="12.5" font-weight="700" fill="#14233A" text-anchor="middle" >SQL Server Express</text>
+<text x="115" y="617" font-size="11" font-weight="400" fill="#475569" text-anchor="middle" >local · valida DDL y carga</text>
+<text x="115" y="633" font-size="11" font-weight="400" fill="#475569" text-anchor="middle" >sin gastar crédito de Azure</text>
+<path d="M115 366 V430" fill="none" stroke="#185FA5" stroke-width="2.2" stroke-linecap="round" class="flow" marker-end="url(#mb)"/>
+<text x="124" y="402" font-size="10" font-weight="400" fill="#64748B" text-anchor="start" >genera</text>
+<path d="M115 508 V572" fill="none" stroke="#185FA5" stroke-width="2.2" stroke-linecap="round" class="flow" marker-end="url(#mb)"/>
+<text x="124" y="545" font-size="10" font-weight="400" fill="#64748B" text-anchor="start" >load.py local</text>
+<rect x="232" y="84" width="858" height="720" rx="16" fill="#F5F8FC" stroke="#B8C8DB" stroke-width="1.2"/>
+<text x="248" y="104" font-size="11" font-weight="700" fill="#64748B" text-anchor="start" letter-spacing=".6">MICROSOFT AZURE · CENTRAL US</text>
+<path d="M210 160 H262" fill="none" stroke="#64748B" stroke-width="1.8" stroke-linecap="round" class="ctl" marker-end="url(#mg)"/>
+<text x="236" y="150" font-size="10" font-weight="600" fill="#64748B" text-anchor="middle" >crea</text>
+<rect x="248" y="116" width="826" height="134" rx="12" fill="#E9EFF7" stroke="#1F3A5F" stroke-width="1.2" filter="url(#sh)"/>
+<text x="264" y="138" font-size="12.5" font-weight="700" fill="#1F3A5F" text-anchor="start" >AZURE DATA FACTORY · pl_maestro_logitrack</text>
+<text x="1058" y="138" font-size="11.5" font-weight="400" fill="#1F3A5F" text-anchor="end" >disparador diario 02:00 (Bogotá)</text>
+<rect x="264" y="152" width="122" height="56" rx="8" fill="#FFFFFF" stroke="#9DB2CE" stroke-width="1"/>
+<text x="325" y="175" font-size="11.5" font-weight="700" fill="#1F3A5F" text-anchor="middle" >1 · Bronze</text>
+<text x="325" y="193" font-size="10.5" font-weight="400" fill="#475569" text-anchor="middle" >copia incremental</text>
+<path d="M388.5 176 l4 4 l-4 4" fill="none" stroke="#1F3A5F" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="396" y="152" width="122" height="56" rx="8" fill="#FFFFFF" stroke="#9DB2CE" stroke-width="1"/>
+<text x="457" y="175" font-size="11.5" font-weight="700" fill="#1F3A5F" text-anchor="middle" >2 · Validar volumen</text>
+<text x="457" y="193" font-size="10.5" font-weight="400" fill="#475569" text-anchor="middle" >conciliación · ±30 %</text>
+<path d="M520.5 176 l4 4 l-4 4" fill="none" stroke="#1F3A5F" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="528" y="152" width="122" height="56" rx="8" fill="#FFFFFF" stroke="#9DB2CE" stroke-width="1"/>
+<text x="589" y="175" font-size="11.5" font-weight="700" fill="#1F3A5F" text-anchor="middle" >3 · Silver</text>
+<text x="589" y="193" font-size="10.5" font-weight="400" fill="#475569" text-anchor="middle" >limpieza y calidad</text>
+<path d="M652.5 176 l4 4 l-4 4" fill="none" stroke="#1F3A5F" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="660" y="152" width="122" height="56" rx="8" fill="#FFFFFF" stroke="#9DB2CE" stroke-width="1"/>
+<text x="721" y="175" font-size="11.5" font-weight="700" fill="#1F3A5F" text-anchor="middle" >4 · Gold</text>
+<text x="721" y="193" font-size="10.5" font-weight="400" fill="#475569" text-anchor="middle" >estrella y KPIs</text>
+<path d="M784.5 176 l4 4 l-4 4" fill="none" stroke="#1F3A5F" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="792" y="152" width="122" height="56" rx="8" fill="#FFFFFF" stroke="#9DB2CE" stroke-width="1"/>
+<text x="853" y="175" font-size="11.5" font-weight="700" fill="#1F3A5F" text-anchor="middle" >5 · Pruebas Q1–Q9</text>
+<text x="853" y="193" font-size="10.5" font-weight="400" fill="#475569" text-anchor="middle" >calidad de datos</text>
+<path d="M916.5 176 l4 4 l-4 4" fill="none" stroke="#1F3A5F" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="924" y="152" width="122" height="56" rx="8" fill="#FFFFFF" stroke="#9DB2CE" stroke-width="1"/>
+<text x="985" y="175" font-size="11.5" font-weight="700" fill="#1F3A5F" text-anchor="middle" >6 · Resumen</text>
+<text x="985" y="193" font-size="10.5" font-weight="400" fill="#475569" text-anchor="middle" >correo diario</text>
+<text x="264" y="234" font-size="10.5" font-weight="400" fill="#64748B" text-anchor="start" >Cada tarea: 3 reintentos con espera exponencial (60 · 120 · 240 s). Un fallo no detiene las tablas independientes.</text>
+<rect x="248" y="282" width="826" height="68" rx="12" fill="#FDF1E7" stroke="#B45309" stroke-width="1.2" filter="url(#sh)"/>
+<text x="264" y="303" font-size="12.5" font-weight="700" fill="#9A3412" text-anchor="start" >AZURE DATABRICKS · 5 jobs serverless · Unity Catalog</text>
+<text x="1058" y="303" font-size="11.5" font-weight="400" fill="#9A3412" text-anchor="end" >catálogo logitrack_&lt;entorno&gt;</text>
+<rect x="264" y="313" width="120" height="26" rx="7" fill="#FFFFFF" stroke="#D9A06B" stroke-width="1"/>
+<text x="324.0" y="331" font-size="11" font-weight="600" fill="#7C2D12" text-anchor="middle" >Validar volumen</text>
+<rect x="394" y="313" width="120" height="26" rx="7" fill="#FFFFFF" stroke="#D9A06B" stroke-width="1"/>
+<text x="454.0" y="331" font-size="11" font-weight="600" fill="#7C2D12" text-anchor="middle" >Pruebas Q1–Q9</text>
+<rect x="524" y="313" width="120" height="26" rx="7" fill="#FFFFFF" stroke="#D9A06B" stroke-width="1"/>
+<text x="584.0" y="331" font-size="11" font-weight="600" fill="#7C2D12" text-anchor="middle" >Resumen</text>
+<rect x="689" y="313" width="120" height="26" rx="7" fill="#FFFFFF" stroke="#D9A06B" stroke-width="1"/>
+<text x="749.0" y="331" font-size="11" font-weight="600" fill="#7C2D12" text-anchor="middle" >Silver</text>
+<rect x="911" y="313" width="120" height="26" rx="7" fill="#FFFFFF" stroke="#D9A06B" stroke-width="1"/>
+<text x="971.0" y="331" font-size="11" font-weight="600" fill="#7C2D12" text-anchor="middle" >Gold</text>
+<path d="M520 250 V280" fill="none" stroke="#1F3A5F" stroke-width="1.8" stroke-linecap="round" class="ctl" marker-end="url(#mn)"/>
+<text x="530" y="270" font-size="10.5" font-weight="400" fill="#64748B" text-anchor="start" >lanza los jobs con su identidad administrada</text>
+<rect x="430" y="376" width="644" height="228" rx="12" fill="#FFFFFF" stroke="#9FB3C8" stroke-width="1.2" filter="url(#sh)"/>
+<text x="446" y="396" font-size="11" font-weight="700" fill="#64748B" text-anchor="start" letter-spacing=".6">DATA LAKE · ADLS GEN2</text>
+<rect x="442" y="410" width="170" height="120" rx="10" fill="#FBF0E4" stroke="#B26A2E" stroke-width="1.4"/>
+<text x="527" y="436" font-size="14" font-weight="700" fill="#8A4B1C" text-anchor="middle" >BRONCE</text>
+<text x="527" y="458" font-size="11" font-weight="400" fill="#334155" text-anchor="middle" >Parquet · anio/mes/dia</text>
+<text x="527" y="474" font-size="11" font-weight="400" fill="#334155" text-anchor="middle" >copia fiel de la fuente</text>
+<text x="527" y="490" font-size="11" font-weight="400" fill="#334155" text-anchor="middle" >+ 3 columnas de auditoría</text>
+<text x="527" y="506" font-size="11" font-weight="400" fill="#334155" text-anchor="middle" >solo anexa</text>
+<rect x="664" y="410" width="170" height="120" rx="10" fill="#EEF1F4" stroke="#7C8B99" stroke-width="1.4"/>
+<text x="749" y="436" font-size="14" font-weight="700" fill="#4B5866" text-anchor="middle" >PLATA</text>
+<text x="749" y="458" font-size="11" font-weight="400" fill="#334155" text-anchor="middle" >Delta · Unity Catalog</text>
+<text x="749" y="474" font-size="11" font-weight="400" fill="#334155" text-anchor="middle" >limpieza y deduplicación</text>
+<text x="749" y="490" font-size="11" font-weight="400" fill="#334155" text-anchor="middle" >HMAC en datos personales</text>
+<text x="749" y="506" font-size="11" font-weight="400" fill="#334155" text-anchor="middle" >errores y reglas de calidad</text>
+<rect x="886" y="410" width="170" height="120" rx="10" fill="#FBF5DF" stroke="#B8901E" stroke-width="1.4"/>
+<text x="971" y="436" font-size="14" font-weight="700" fill="#7A5E0E" text-anchor="middle" >ORO</text>
+<text x="971" y="458" font-size="11" font-weight="400" fill="#334155" text-anchor="middle" >Delta · modelo en estrella</text>
+<text x="971" y="474" font-size="11" font-weight="400" fill="#334155" text-anchor="middle" >4 dimensiones · 5 hechos</text>
+<text x="971" y="490" font-size="11" font-weight="400" fill="#334155" text-anchor="middle" >5 agregaciones</text>
+<text x="971" y="506" font-size="11" font-weight="400" fill="#334155" text-anchor="middle" >tabla de KPIs</text>
+<rect x="442" y="548" width="614" height="44" rx="8" fill="#EEF1F4" stroke="#7C8B99" stroke-width="1"/>
+<text x="456" y="566" font-size="12" font-weight="700" fill="#334155" text-anchor="start" >operaciones</text>
+<text x="456" y="583" font-size="10.5" font-weight="400" fill="#64748B" text-anchor="start" >marcas de agua · logs de ingesta · tabla de errores</text>
+<text x="768" y="583" font-size="10.5" font-weight="400" fill="#64748B" text-anchor="start" >reportes de calidad · estado de tareas</text>
+<path d="M527 530 V546" stroke="#7C8B99" stroke-width="1.4" stroke-dasharray="2 3" fill="none"/>
+<path d="M749 530 V546" stroke="#7C8B99" stroke-width="1.4" stroke-dasharray="2 3" fill="none"/>
+<path d="M971 530 V546" stroke="#7C8B99" stroke-width="1.4" stroke-dasharray="2 3" fill="none"/>
+<rect x="248" y="410" width="140" height="120" rx="10" fill="#EAF2FB" stroke="#1D5FA6" stroke-width="1.4" filter="url(#sh)"/>
+<text x="318" y="436" font-size="14" font-weight="700" fill="#0C447C" text-anchor="middle" >Azure SQL</text>
+<text x="318" y="458" font-size="11" font-weight="400" fill="#334155" text-anchor="middle" >logitrack_source</text>
+<text x="318" y="474" font-size="11" font-weight="400" fill="#334155" text-anchor="middle" >fuente del pipeline</text>
+<text x="318" y="490" font-size="11" font-weight="400" fill="#334155" text-anchor="middle" >solo Entra ID</text>
+<text x="318" y="506" font-size="11" font-weight="400" fill="#334155" text-anchor="middle" >2 563 000 filas</text>
+<path d="M388 470 H440" fill="none" stroke="#185FA5" stroke-width="2.2" stroke-linecap="round" class="flow" marker-end="url(#mb)"/>
+<text x="414" y="452" font-size="10" font-weight="600" fill="#185FA5" text-anchor="middle" >Copy</text>
+<text x="414" y="464" font-size="10" font-weight="400" fill="#334155" text-anchor="middle" ></text>
+<path d="M612 470 H662" fill="none" stroke="#185FA5" stroke-width="2.2" stroke-linecap="round" class="flow" marker-end="url(#mb)"/>
+<text x="637" y="438" font-size="10" font-weight="400" fill="#64748B" text-anchor="middle" >solo</text>
+<text x="637" y="450" font-size="10" font-weight="400" fill="#64748B" text-anchor="middle" >lectura</text>
+<path d="M834 470 H884" fill="none" stroke="#185FA5" stroke-width="2.2" stroke-linecap="round" class="flow" marker-end="url(#mb)"/>
+<text x="859" y="456" font-size="10" font-weight="400" fill="#64748B" text-anchor="middle" >reescribe</text>
+<path d="M195 470 H246" fill="none" stroke="#185FA5" stroke-width="2.2" stroke-linecap="round" class="flow" marker-end="url(#mb)"/>
+<text x="221" y="454" font-size="9.5" font-weight="600" fill="#185FA5" text-anchor="middle" >load.py</text>
+<text x="221" y="490" font-size="9.5" font-weight="400" fill="#64748B" text-anchor="middle" >azure</text>
+<path d="M749 340 V408" fill="none" stroke="#B45309" stroke-width="2.2" stroke-linecap="round" class="flow"/>
+<path d="M744 402 l5 7 l5 -7" fill="#B45309"/>
+<path d="M971 340 V408" fill="none" stroke="#B45309" stroke-width="2.2" stroke-linecap="round" class="flow"/>
+<path d="M966 402 l5 7 l5 -7" fill="#B45309"/>
+<text x="759" y="368" font-size="10" font-weight="400" fill="#64748B" text-anchor="start" >escribe</text>
+<text x="981" y="368" font-size="10" font-weight="400" fill="#64748B" text-anchor="start" >escribe</text>
+<rect x="248" y="640" width="250" height="140" rx="12" fill="#F1F5F9" stroke="#475569" stroke-width="1.2" filter="url(#sh)"/>
+<text x="264" y="662" font-size="12.5" font-weight="700" fill="#334155" text-anchor="start" >COSTOS</text>
+<text x="264" y="690" font-size="11.5" font-weight="400" fill="#334155" text-anchor="start" >Presupuesto de USD 10 al mes</text>
+<text x="264" y="707" font-size="11.5" font-weight="400" fill="#334155" text-anchor="start" >con avisos al 50 %, 80 % y 100 %</text>
+<text x="264" y="724" font-size="11.5" font-weight="400" fill="#334155" text-anchor="start" >pronosticado, por correo</text>
+<text x="264" y="741" font-size="11.5" font-weight="400" fill="#334155" text-anchor="start" >(Action Group)</text>
+<rect x="516" y="640" width="290" height="140" rx="12" fill="#EFEBF7" stroke="#5B4B8A" stroke-width="1.2" filter="url(#sh)"/>
+<text x="532" y="662" font-size="12.5" font-weight="700" fill="#3F336B" text-anchor="start" >SEGURIDAD</text>
+<rect x="530" y="676" width="124" height="40" rx="8" fill="#FFFFFF" stroke="#8B7DB8" stroke-width="1"/>
+<text x="592" y="693" font-size="11.5" font-weight="700" fill="#3F336B" text-anchor="middle" >Key Vault</text>
+<text x="592" y="707" font-size="10" font-weight="400" fill="#475569" text-anchor="middle" >clave HMAC (RBAC)</text>
+<rect x="696" y="676" width="106" height="40" rx="8" fill="#FFFFFF" stroke="#8B7DB8" stroke-width="1"/>
+<text x="749" y="693" font-size="11.5" font-weight="700" fill="#3F336B" text-anchor="middle" >Secret scope</text>
+<text x="749" y="707" font-size="10" font-weight="400" fill="#475569" text-anchor="middle" >de Databricks</text>
+<path d="M654 696 H694" fill="none" stroke="#5B4B8A" stroke-width="1.8" stroke-linecap="round" class="ctl" marker-end="url(#mp)"/>
+<text x="674" y="688" font-size="9.5" font-weight="400" fill="#64748B" text-anchor="middle" >copia</text>
+<text x="532" y="740" font-size="11" font-weight="400" fill="#334155" text-anchor="start" >Identidades administradas, sin contraseñas</text>
+<text x="532" y="756" font-size="11" font-weight="400" fill="#334155" text-anchor="start" >Mínimo privilegio por contenedor</text>
+<text x="532" y="772" font-size="11" font-weight="400" fill="#334155" text-anchor="start" >Secretos fuera del repo (gitleaks)</text>
+<path d="M749 676 V532" fill="none" stroke="#5B4B8A" stroke-width="1.8" stroke-linecap="round" class="ctl" marker-end="url(#mp)"/>
+<text x="759" y="626" font-size="10" font-weight="400" fill="#5B4B8A" text-anchor="start" >la clave HMAC la lee Silver</text>
+<rect x="824" y="640" width="250" height="140" rx="12" fill="#E7F5F3" stroke="#0F766E" stroke-width="1.2" filter="url(#sh)"/>
+<text x="840" y="662" font-size="12.5" font-weight="700" fill="#115E59" text-anchor="start" >OBSERVABILIDAD</text>
+<text x="840" y="686" font-size="11" font-weight="400" fill="#334155" text-anchor="start" >Log Analytics recibe los registros</text>
+<text x="840" y="702" font-size="11" font-weight="400" fill="#334155" text-anchor="start" >de Data Factory y Databricks</text>
+<text x="840" y="718" font-size="11" font-weight="400" fill="#334155" text-anchor="start" >→ 3 alertas KQL: fallo, volumen,</text>
+<text x="840" y="734" font-size="11" font-weight="400" fill="#334155" text-anchor="start" >   resumen → Action Group → correo</text>
+<text x="840" y="750" font-size="11" font-weight="400" fill="#334155" text-anchor="start" >Libro de Azure Monitor con el historial</text>
+<path d="M1074 183 H1082 V708 H1076" fill="none" stroke="#0F766E" stroke-width="1.8" stroke-linecap="round" class="ctl" marker-end="url(#mt)"/>
+<path d="M1074 316 H1082" fill="none" stroke="#0F766E" stroke-width="1.8" stroke-linecap="round" class="ctl"/>
+<g class="pk"><circle r="4.5" fill="#185FA5" stroke="#fff" stroke-width="1.5" opacity="0"><animateMotion dur="4.2s" begin="0s" repeatCount="indefinite" path="M195 470 H246" keyPoints="0;1;1" keyTimes="0;0.3;1" calcMode="linear"/><animate attributeName="opacity" values="0;1;1;0;0" keyTimes="0;0.03;0.27;0.32;1" dur="4.2s" begin="0s" repeatCount="indefinite"/><animate attributeName="fill" values="#185FA5;#185FA5;#185FA5" dur="4.2s" begin="0s" repeatCount="indefinite"/></circle></g>
+<g class="pk"><circle r="4.5" fill="#B26A2E" stroke="#fff" stroke-width="1.5" opacity="0"><animateMotion dur="4.2s" begin="0.5s" repeatCount="indefinite" path="M390 470 H438" keyPoints="0;1;1" keyTimes="0;0.3;1" calcMode="linear"/><animate attributeName="opacity" values="0;1;1;0;0" keyTimes="0;0.03;0.27;0.32;1" dur="4.2s" begin="0.5s" repeatCount="indefinite"/><animate attributeName="fill" values="#B26A2E;#8795A3;#D4A62A" dur="4.2s" begin="0.5s" repeatCount="indefinite"/></circle></g>
+<g class="pk"><circle r="4.5" fill="#B26A2E" stroke="#fff" stroke-width="1.5" opacity="0"><animateMotion dur="4.2s" begin="1.7s" repeatCount="indefinite" path="M614 470 H660" keyPoints="0;1;1" keyTimes="0;0.3;1" calcMode="linear"/><animate attributeName="opacity" values="0;1;1;0;0" keyTimes="0;0.03;0.27;0.32;1" dur="4.2s" begin="1.7s" repeatCount="indefinite"/><animate attributeName="fill" values="#B26A2E;#8795A3;#D4A62A" dur="4.2s" begin="1.7s" repeatCount="indefinite"/></circle></g>
+<g class="pk"><circle r="4.5" fill="#B26A2E" stroke="#fff" stroke-width="1.5" opacity="0"><animateMotion dur="4.2s" begin="2.9s" repeatCount="indefinite" path="M836 470 H882" keyPoints="0;1;1" keyTimes="0;0.3;1" calcMode="linear"/><animate attributeName="opacity" values="0;1;1;0;0" keyTimes="0;0.03;0.27;0.32;1" dur="4.2s" begin="2.9s" repeatCount="indefinite"/><animate attributeName="fill" values="#B26A2E;#8795A3;#D4A62A" dur="4.2s" begin="2.9s" repeatCount="indefinite"/></circle></g>
+<path d="M24 832 H62" stroke="#185FA5" stroke-width="2.2" class="flow" fill="none" stroke-linecap="round"/>
+<text x="70" y="836" font-size="11" font-weight="400" fill="#475569" text-anchor="start" >flujo de datos</text>
+<path d="M190 832 H228" stroke="#1F3A5F" stroke-width="2" class="ctl" fill="none" stroke-linecap="round"/>
+<text x="236" y="836" font-size="11" font-weight="400" fill="#475569" text-anchor="start" >orquestación y control</text>
+<path d="M382 832 H420" stroke="#0F766E" stroke-width="2" class="ctl" fill="none" stroke-linecap="round"/>
+<text x="428" y="836" font-size="11" font-weight="400" fill="#475569" text-anchor="start" >registros y alertas</text>
+<path d="M550 832 H588" stroke="#5B4B8A" stroke-width="2" class="ctl" fill="none" stroke-linecap="round"/>
+<text x="596" y="836" font-size="11" font-weight="400" fill="#475569" text-anchor="start" >secretos</text>
+<circle cx="690" cy="832" r="4.5" fill="#D4A62A" stroke="#fff" stroke-width="1.5"/>
+<text x="702" y="836" font-size="11" font-weight="400" fill="#475569" text-anchor="start" >un lote de datos: bronce → plata → oro</text>
+<metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYTo2MTM4OTdiZi1hODdlLTQ2MzUtYWJkZi0wNTdiZWJjOTlkYmYAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaF/nrKCV2D+jTO7DAH+LBI4AAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDo2YzA2MGI3Yi00NzUzLTQ0NTItYmY0MS00Njg4MmYzZDYzNGFscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNoijBIBz2SdML2Krp/XieqtwAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFggt+0yIG9kSdvVMZE3w9pKxpnCxC9CDoHf1l5BtMDwvp2kZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaIJI9Uf3uwn1zOpZsTzdd+gAAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYIGpBi9f5y2pMWQDQBd9a+bhX9ybvJVthB60tzislUAC4ZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GVtpZmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOjYxMzg5N2JmLWE4N2UtNDYzNS1hYmRmLTA1N2JlYmM5OWRiZi9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOjU4ZGYyY2M3LTJjMTEtNDg5MS1hNjgyLWVkM2ZiMWFiNDk1MHJjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCC37TIgb2RJ29UxkTfD2krGmcLEL0IOgd/WXkG0wPC+naJjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFggIcZqsYmCnVV+Fr3gdlXxRFugNjdbIeCTt9Jkf0JzqoqiY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFggbf1wC5uburchST1IZFVayRB59Ir1ucJLLpN2WskstWp0Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQILQuWdp/16Q0M0fSQYWWjmKlxhSKpIcpGlVjmLRpDfm5jrQXxE69ntXJicGUiGU4gRCCcWOIyD/agH3yJRQbK4=</c2pa:manifest></metadata></svg>

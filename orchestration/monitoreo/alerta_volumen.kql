@@ -1,0 +1,9 @@
+// Anomalía de volumen: el lote difiere más de 30 % del promedio de las últimas 7 ejecuciones.
+// La publica validar_volumen antes de Silver; el pipeline continúa.
+ADFActivityRun
+| where ActivityName == "Leer_Estado" and Status == "Succeeded"
+| extend e = parse_json(Output).firstRow
+| where tostring(e.tarea) == "validar_volumen" and tostring(e.alerta_volumen) == "SI"
+| summarize TimeGenerated = min(TimeGenerated), e = take_any(e) by Lote = tostring(e.id_lote)
+| extend Fecha_hora = strcat(format_datetime(todatetime(e.fin_utc) - 5h, "yyyy-MM-dd HH:mm:ss"), " (Bogota)")
+| project TimeGenerated, Lote, Fecha_hora, Registros_lote = tostring(e.filas), Promedio_previo = tostring(e.promedio), Desviacion = strcat(tostring(e.desviacion_pct), " %"), Ejecuciones_previas = tostring(e.ejecuciones_previas)

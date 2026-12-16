@@ -17,14 +17,25 @@ La solución crea 34 recursos con Terraform en el entorno `dev` y 4 con el scrip
 | Data Lake | `stdataknowdevcus8u4p` | Storage account (ADLS Gen2) | centralus | Almacenamiento de las capas Medallion en Delta Lake; sin llaves compartidas | `datalake.tf` |
 | Contenedor | `bronze` | Blob container | centralus | Copia cruda de la fuente con columnas de auditoría, particionada por fecha de ingesta | `datalake.tf` |
 | Contenedor | `silver` | Blob container | centralus | Datos limpios, tipados, deduplicados y con PII enmascarada | `datalake.tf` |
-| Contenedor | `gold` | Blob container | centralus | Modelo dimensional, reglas de negocio y KPIs; única capa visible para el Analista | `datalake.tf` |
+| Contenedor | `gold` | Blob container | centralus | Modelo dimensional, reglas de negocio y KPIs | `datalake.tf` |
 | Contenedor | `operaciones` | Blob container | centralus | Logs de ingesta, reportes de calidad, tabla de errores y marcas de agua | `datalake.tf` |
-| Key Vault | `kvdataknowdevcus8u4p` | Key vault | centralus | Gestor de secretos con RBAC (por ejemplo, el webhook de notificaciones de la Fase 4) | `keyvault.tf` |
+| Key Vault | `kvdataknowdevcus8u4p` | Key vault | centralus | Gestor de secretos con RBAC; guarda la clave HMAC con la que Silver seudonimiza los datos personales | `keyvault.tf` |
 | Servidor SQL | `sql-dataknow-dev-cus-8u4p` | SQL server | centralus | Servidor lógico de la fuente; solo autenticación de Entra ID | `sql.tf` |
 | Base de datos | `logitrack_source` | SQL database (General Purpose serverless) | centralus | Fuente relacional del pipeline con las 7 tablas de LogiTrack (2 563 000 filas); se pausa sola tras 60 min | `sql.tf` |
 | Data Factory | `adf-dataknow-dev-cus-8u4p` | Data factory (V2) | centralus | Orquestación: extrae de SQL a Bronze, lanza los notebooks y programa la ejecución diaria a las 02:00 | `compute.tf` |
 | Workspace de Databricks | `dbw-dataknow-dev-cus` | Azure Databricks service (Premium) | centralus | Transformaciones Silver y Gold con PySpark y Delta; Unity Catalog activo | `compute.tf` |
 | Access Connector | `dbac-dataknow-dev-cus` | Access connector for Azure Databricks | centralus | Identidad administrada con la que Databricks lee Bronze y escribe Silver, Gold y operaciones | `compute.tf` |
+
+## Recursos de la orquestación (Fase 4, entorno dev)
+
+| Recurso | Nombre | Región | Propósito | Archivo |
+| --- | --- | --- | --- | --- |
+| Pipelines de Data Factory | `pl_maestro_logitrack`, `pl_tarea_bronze`, `pl_tarea_databricks` | centralus | DAG diario y tareas con reintentos de espera exponencial | `orquestacion.tf` |
+| Disparador | `tr_diario_0200_bogota` | centralus | Ejecución diaria a las 02:00 `America/Bogota` | `orquestacion.tf` |
+| Conexión de Data Factory | `ls_databricks` | centralus | Lanza los jobs con la identidad administrada | `orquestacion.tf` |
+| Jobs de Databricks (5) | `job_validar_volumen_dev`, `job_silver_dev`, `job_gold_dev`, `job_pruebas_calidad_dev`, `job_resumen_dev` | centralus | Ejecutan los notebooks en cómputo serverless | `orquestacion.tf` |
+| Reglas de alerta (3) | `alr-dataknow-dev-cus-fallo`, `-volumen`, `-resumen` | centralus | Correos de fallo, anomalía de volumen y resumen diario | `monitoreo.tf` |
+| Libro de Azure Monitor | *LogiTrack - Monitoreo del pipeline (dev)* | centralus | Historial de ejecuciones, tareas, registros e intentos | `monitoreo.tf` |
 
 ## Recursos de soporte (entorno dev)
 

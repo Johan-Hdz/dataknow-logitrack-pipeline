@@ -40,6 +40,10 @@
             "sistema_fuente": {
                 "type": "string",
                 "defaultValue": "azure_sql.logitrack_source"
+            },
+            "id_lote_maestro": {
+                "type": "string",
+                "defaultValue": "-"
             }
         },
         "variables": {
@@ -66,11 +70,190 @@
                 }
             },
             {
+                "name": "Reactivar_Fuente",
+                "type": "Lookup",
+                "dependsOn": [
+                    {
+                        "activity": "Fijar_Particion",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "policy": {
+                    "timeout": "0.00:05:00",
+                    "retry": 3,
+                    "retryIntervalInSeconds": 60,
+                    "secureOutput": false,
+                    "secureInput": false
+                },
+                "userProperties": [],
+                "typeProperties": {
+                    "source": {
+                        "type": "AzureSqlSource",
+                        "sqlReaderQuery": "SELECT 1 AS activa",
+                        "queryTimeout": "00:02:00",
+                        "partitionOption": "None"
+                    },
+                    "dataset": {
+                        "referenceName": "ds_sql_consulta",
+                        "type": "DatasetReference"
+                    },
+                    "firstRowOnly": true
+                }
+            },
+            {
+                "name": "Registrar_Error_Conexion",
+                "type": "Copy",
+                "dependsOn": [
+                    {
+                        "activity": "Reactivar_Fuente",
+                        "dependencyConditions": [
+                            "Failed"
+                        ]
+                    }
+                ],
+                "policy": {
+                    "timeout": "0.00:10:00",
+                    "retry": 2,
+                    "retryIntervalInSeconds": 30,
+                    "secureOutput": false,
+                    "secureInput": false
+                },
+                "userProperties": [],
+                "typeProperties": {
+                    "source": {
+                        "type": "JsonSource",
+                        "storeSettings": {
+                            "type": "AzureBlobFSReadSettings",
+                            "recursive": false,
+                            "enablePartitionDiscovery": false
+                        },
+                        "formatSettings": {
+                            "type": "JsonReadSettings"
+                        },
+                        "additionalColumns": [
+                            {
+                                "name": "id_lote",
+                                "value": {
+                                    "value": "@pipeline().RunId",
+                                    "type": "Expression"
+                                }
+                            },
+                            {
+                                "name": "id_lote_maestro",
+                                "value": {
+                                    "value": "@pipeline().parameters.id_lote_maestro",
+                                    "type": "Expression"
+                                }
+                            },
+                            {
+                                "name": "pipeline",
+                                "value": {
+                                    "value": "@pipeline().Pipeline",
+                                    "type": "Expression"
+                                }
+                            },
+                            {
+                                "name": "tabla",
+                                "value": "FUENTE"
+                            },
+                            {
+                                "name": "capa",
+                                "value": "bronze"
+                            },
+                            {
+                                "name": "actividad",
+                                "value": "Reactivar_Fuente"
+                            },
+                            {
+                                "name": "codigo_error",
+                                "value": {
+                                    "value": "@string(activity('Reactivar_Fuente').error.errorCode)",
+                                    "type": "Expression"
+                                }
+                            },
+                            {
+                                "name": "mensaje",
+                                "value": {
+                                    "value": "@activity('Reactivar_Fuente').error.message",
+                                    "type": "Expression"
+                                }
+                            },
+                            {
+                                "name": "fecha_utc",
+                                "value": {
+                                    "value": "@utcNow()",
+                                    "type": "Expression"
+                                }
+                            }
+                        ]
+                    },
+                    "sink": {
+                        "type": "JsonSink",
+                        "storeSettings": {
+                            "type": "AzureBlobFSWriteSettings"
+                        },
+                        "formatSettings": {
+                            "type": "JsonWriteSettings",
+                            "filePattern": "setOfObjects"
+                        }
+                    },
+                    "enableStaging": false
+                },
+                "inputs": [
+                    {
+                        "referenceName": "ds_operaciones_json",
+                        "type": "DatasetReference",
+                        "parameters": {
+                            "carpeta": "config",
+                            "archivo": "fila_base.json"
+                        }
+                    }
+                ],
+                "outputs": [
+                    {
+                        "referenceName": "ds_operaciones_json",
+                        "type": "DatasetReference",
+                        "parameters": {
+                            "carpeta": {
+                                "value": "@concat('errores_pipeline/', variables('particion'))",
+                                "type": "Expression"
+                            },
+                            "archivo": {
+                                "value": "@concat('FUENTE', '_', pipeline().RunId, '.json')",
+                                "type": "Expression"
+                            }
+                        }
+                    }
+                ]
+            },
+            {
+                "name": "Fallar_Conexion",
+                "type": "Fail",
+                "dependsOn": [
+                    {
+                        "activity": "Registrar_Error_Conexion",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "userProperties": [],
+                "typeProperties": {
+                    "message": {
+                        "value": "@concat('Bronze ', 'fuente', ': ', activity('Reactivar_Fuente').error.message)",
+                        "type": "Expression"
+                    },
+                    "errorCode": "BRONZE_CONEXION"
+                }
+            },
+            {
                 "name": "Por_Cada_Tabla",
                 "type": "ForEach",
                 "dependsOn": [
                     {
-                        "activity": "Fijar_Particion",
+                        "activity": "Reactivar_Fuente",
                         "dependencyConditions": [
                             "Succeeded"
                         ]
@@ -182,9 +365,9 @@
                                 }
                             ],
                             "policy": {
-                                "timeout": "0.00:15:00",
-                                "retry": 3,
-                                "retryIntervalInSeconds": 60,
+                                "timeout": "0.00:10:00",
+                                "retry": 0,
+                                "retryIntervalInSeconds": 30,
                                 "secureOutput": false,
                                 "secureInput": false
                             },
@@ -229,9 +412,9 @@
                                         "type": "Copy",
                                         "dependsOn": [],
                                         "policy": {
-                                            "timeout": "0.02:00:00",
-                                            "retry": 2,
-                                            "retryIntervalInSeconds": 60,
+                                            "timeout": "0.00:30:00",
+                                            "retry": 0,
+                                            "retryIntervalInSeconds": 30,
                                             "secureOutput": false,
                                             "secureInput": false
                                         },
@@ -243,7 +426,7 @@
                                                     "value": "SELECT @{activity('Consultar_Ventana').output.firstRow.columnas}, SYSUTCDATETIME() AS _fecha_ingesta_utc, '@{pipeline().parameters.sistema_fuente}' AS _sistema_fuente, '@{pipeline().RunId}' AS _id_lote FROM dbo.[@{item().tabla}] WHERE fec_modificacion > CONVERT(datetime2(0), '@{activity('Leer_Marca_Anterior').output.firstRow.marca_agua}', 126) AND fec_modificacion <= CONVERT(datetime2(0), '@{activity('Consultar_Ventana').output.firstRow.marca_nueva}', 126)",
                                                     "type": "Expression"
                                                 },
-                                                "queryTimeout": "02:00:00",
+                                                "queryTimeout": "00:30:00",
                                                 "partitionOption": "None"
                                             },
                                             "sink": {
@@ -419,6 +602,13 @@
                                                         }
                                                     },
                                                     {
+                                                        "name": "id_lote_maestro",
+                                                        "value": {
+                                                            "value": "@pipeline().parameters.id_lote_maestro",
+                                                            "type": "Expression"
+                                                        }
+                                                    },
+                                                    {
                                                         "name": "pipeline",
                                                         "value": {
                                                             "value": "@pipeline().Pipeline",
@@ -565,6 +755,13 @@
                                                         }
                                                     },
                                                     {
+                                                        "name": "id_lote_maestro",
+                                                        "value": {
+                                                            "value": "@pipeline().parameters.id_lote_maestro",
+                                                            "type": "Expression"
+                                                        }
+                                                    },
+                                                    {
                                                         "name": "pipeline",
                                                         "value": {
                                                             "value": "@pipeline().Pipeline",
@@ -702,6 +899,13 @@
                                                         }
                                                     },
                                                     {
+                                                        "name": "id_lote_maestro",
+                                                        "value": {
+                                                            "value": "@pipeline().parameters.id_lote_maestro",
+                                                            "type": "Expression"
+                                                        }
+                                                    },
+                                                    {
                                                         "name": "pipeline",
                                                         "value": {
                                                             "value": "@pipeline().Pipeline",
@@ -835,6 +1039,13 @@
                                             "name": "id_lote",
                                             "value": {
                                                 "value": "@pipeline().RunId",
+                                                "type": "Expression"
+                                            }
+                                        },
+                                        {
+                                            "name": "id_lote_maestro",
+                                            "value": {
+                                                "value": "@pipeline().parameters.id_lote_maestro",
                                                 "type": "Expression"
                                             }
                                         },
@@ -980,6 +1191,13 @@
                                 "name": "id_lote",
                                 "value": {
                                     "value": "@pipeline().RunId",
+                                    "type": "Expression"
+                                }
+                            },
+                            {
+                                "name": "id_lote_maestro",
+                                "value": {
+                                    "value": "@pipeline().parameters.id_lote_maestro",
                                     "type": "Expression"
                                 }
                             },

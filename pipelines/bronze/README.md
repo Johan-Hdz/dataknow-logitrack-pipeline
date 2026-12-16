@@ -14,7 +14,8 @@ Después de cambiar el generador: `python pipelines/bronze/generar_pipeline.py`.
 
 ```mermaid
 flowchart TD
-    P["Fijar_Particion<br/>anio=/mes=/dia= (hora de Bogotá)"] --> F
+    P["Fijar_Particion<br/>anio=/mes=/dia= (hora de Bogotá)"] --> RF["Reactivar_Fuente<br/>despierta la base en pausa"] --> F
+    RF -->|"falla"| EX["Registrar_Error_Conexion"] --> FX["Fallar_Conexion"]
     subgraph F["Por_Cada_Tabla (ForEach, 4 en paralelo)"]
         V["Verificar_Marca<br/>¿existe marcas_agua/TABLA.json?"] --> L["Leer_Marca_Anterior<br/>si no existe: config/marca_inicial.json"]
         L --> Q["Consultar_Ventana (Azure SQL)<br/>filas, marca nueva y columnas"]
@@ -60,8 +61,8 @@ Bronze copia la fuente tal cual, incluidos los duplicados y reprocesos inyectado
 
 | Actividad | Reintentos | Por qué |
 | --- | --- | --- |
-| `Consultar_Ventana` | 3, cada 60 s | La base serverless en pausa rechaza la primera conexión mientras se reanuda |
-| `Copiar_a_Bronze` | 2, cada 60 s, tiempo máximo 2 h | `TMS_ENVIOS` (2 M de filas) es la copia más larga |
+| `Reactivar_Fuente` | 3, cada 60 s | La base serverless en pausa rechaza la primera conexión mientras se reanuda; se resuelve una vez por lote |
+| `Consultar_Ventana` y `Copiar_a_Bronze` | Ninguno propio | Data Factory no distingue errores transitorios de definitivos. `pl_tarea_bronze` reintenta con espera exponencial y descarta los definitivos. Tiempos máximos: 10 y 30 min |
 | Lecturas y escrituras en `operaciones` | 2, cada 30 s | Errores transitorios de almacenamiento |
 
-La espera exponencial entre reintentos se configura en la Fase 4 (orquestación).
+La espera exponencial está en [`orchestration/`](../../orchestration/README.md). Cada log guarda `id_lote_maestro`, el RunId del pipeline maestro, para sumar las ejecuciones de Bronze de un mismo lote.

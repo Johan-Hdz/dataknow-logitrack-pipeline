@@ -110,20 +110,28 @@ def escribir_fila_json(nombre: str, carpeta: str, archivo: str, columnas, depend
 
 
 def columnas_lote(con_tabla: bool = True) -> list[tuple[str, str]]:
-    columnas = [("id_lote", "@pipeline().RunId"), ("pipeline", "@pipeline().Pipeline")]
+    columnas = [
+        ("id_lote", "@pipeline().RunId"),
+        # RunId de pl_maestro_logitrack: agrupa las ejecuciones de Bronze de un mismo lote diario
+        # (con reintentos puede haber varias). "-" si Bronze se ejecuta por separado.
+        ("id_lote_maestro", "@pipeline().parameters.id_lote_maestro"),
+        ("pipeline", "@pipeline().Pipeline"),
+    ]
     if con_tabla:
         columnas.append(("tabla", "@item().tabla"))
     return columnas
 
 
-def registrar_error(nombre: str, actividad: str) -> dict:
+def registrar_error(nombre: str, actividad: str, por_tabla: bool = True) -> dict:
     """Escribe en la tabla de errores (operaciones/errores_pipeline) el fallo de una actividad."""
+    origen = "item().tabla" if por_tabla else "'FUENTE'"
     return escribir_fila_json(
         nombre,
         "@concat('errores_pipeline/', variables('particion'))",
-        "@concat(item().tabla, '_', pipeline().RunId, '.json')",
+        f"@concat({origen}, '_', pipeline().RunId, '.json')",
         [
-            *columnas_lote(),
+            *columnas_lote(con_tabla=False),
+            ("tabla", f"@{origen}" if por_tabla else "FUENTE"),
             ("capa", "bronze"),
             ("actividad", actividad),
             ("codigo_error", f"@string(activity('{actividad}').error.errorCode)"),
@@ -134,12 +142,15 @@ def registrar_error(nombre: str, actividad: str) -> dict:
     )
 
 
-def fallar(nombre: str, actividad: str, despues_de: str, codigo: str) -> dict:
-    """Marca la iteración como fallida después de registrar el error.
+def fallar(
+    nombre: str, actividad: str, despues_de: str, codigo: str, por_tabla: bool = True
+) -> dict:
+    """Marca la iteración (o el lote) como fallida después de registrar el error.
 
     Sin esta actividad, el pipeline terminaría en éxito porque el camino de error sí se completó,
     y la alerta de fallo de la Fase 4 nunca se dispararía. Las demás tablas siguen su curso.
     """
+    origen = "item().tabla" if por_tabla else "'fuente'"
     return {
         "name": nombre,
         "type": "Fail",
@@ -147,7 +158,7 @@ def fallar(nombre: str, actividad: str, despues_de: str, codigo: str) -> dict:
         "userProperties": [],
         "typeProperties": {
             "message": expr(
-                f"@concat('Bronze ', item().tabla, ': ', activity('{actividad}').error.message)"
+                f"@concat('Bronze ', {origen}, ': ', activity('{actividad}').error.message)"
             ),
             "errorCode": codigo,
         },
@@ -252,8 +263,10 @@ consultar_ventana = {
     "name": "Consultar_Ventana",
     "type": "Lookup",
     "dependsOn": [depende("Leer_Marca_Anterior", "Succeeded")],
-    # Una base serverless en pausa rechaza la primera conexión mientras se reanuda (≈ 1 min)
-    "policy": politica("0.00:15:00", 3, 60),
+    # Sin reintentos propios: Data Factory no distingue errores transitorios de definitivos y aquí
+    # repetía 3 veces un error como "tabla inexistente". La base en pausa la resuelve
+    # Reactivar_Fuente y los errores transitorios, pl_tarea_bronze con espera exponencial.
+    "policy": politica("0.00:10:00", 0, 30),
     "userProperties": [],
     "typeProperties": {
         "source": {
@@ -271,13 +284,15 @@ copiar_a_bronze = {
     "name": "Copiar_a_Bronze",
     "type": "Copy",
     "dependsOn": [],
-    "policy": politica("0.02:00:00", 2, 60),
+    # TMS_ENVIOS completa (2 M de filas) tarda 59 s: 30 min deja margen de sobra. Los reintentos
+    # los hace pl_tarea_bronze con espera exponencial; la ventana que falló se repite completa.
+    "policy": politica("0.00:30:00", 0, 30),
     "userProperties": [],
     "typeProperties": {
         "source": {
             "type": "AzureSqlSource",
             "sqlReaderQuery": expr(SQL_COPIA),
-            "queryTimeout": "02:00:00",
+            "queryTimeout": "00:30:00",
             "partitionOption": "None",
         },
         "sink": {
@@ -369,7 +384,7 @@ si_hay_cambios = {
 por_cada_tabla = {
     "name": "Por_Cada_Tabla",
     "type": "ForEach",
-    "dependsOn": [depende("Fijar_Particion", "Succeeded")],
+    "dependsOn": [depende("Reactivar_Fuente", "Succeeded")],
     "userProperties": [],
     "typeProperties": {
         "items": expr("@pipeline().parameters.tablas"),
@@ -412,6 +427,27 @@ fijar_particion = {
     },
 }
 
+# Una base serverless en pausa rechaza la primera conexión mientras se reanuda (≈ 1 min). Esta
+# consulta mínima la despierta una sola vez por lote: es el único error que se sabe transitorio,
+# y por eso el único de la fuente con reintentos propios.
+reactivar_fuente = {
+    "name": "Reactivar_Fuente",
+    "type": "Lookup",
+    "dependsOn": [depende("Fijar_Particion", "Succeeded")],
+    "policy": politica("0.00:05:00", 3, 60),
+    "userProperties": [],
+    "typeProperties": {
+        "source": {
+            "type": "AzureSqlSource",
+            "sqlReaderQuery": "SELECT 1 AS activa",
+            "queryTimeout": "00:02:00",
+            "partitionOption": "None",
+        },
+        "dataset": dataset("ds_sql_consulta"),
+        "firstRowOnly": True,
+    },
+}
+
 registrar_resumen = escribir_fila_json(
     "Registrar_Resumen_Lote",
     CARPETA_LOG,
@@ -446,9 +482,23 @@ PIPELINE = {
         "parameters": {
             "tablas": {"type": "array", "defaultValue": [{"tabla": t} for t in TABLAS]},
             "sistema_fuente": {"type": "string", "defaultValue": "azure_sql.logitrack_source"},
+            "id_lote_maestro": {"type": "string", "defaultValue": "-"},
         },
         "variables": {"particion": {"type": "String"}},
-        "activities": [fijar_particion, por_cada_tabla, registrar_resumen],
+        "activities": [
+            fijar_particion,
+            reactivar_fuente,
+            registrar_error("Registrar_Error_Conexion", "Reactivar_Fuente", por_tabla=False),
+            fallar(
+                "Fallar_Conexion",
+                "Reactivar_Fuente",
+                "Registrar_Error_Conexion",
+                "BRONZE_CONEXION",
+                por_tabla=False,
+            ),
+            por_cada_tabla,
+            registrar_resumen,
+        ],
     },
 }
 

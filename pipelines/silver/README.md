@@ -2,7 +2,19 @@
 
 Notebook `silver_transformar.py` (Databricks, PySpark y Delta), desplegado por Terraform en `/Shared/dataknow/silver/silver_transformar`. Lee el Parquet de Bronze y escribe las 7 tablas de `logitrack_<entorno>.silver`.
 
-Parámetros: `entorno` (por defecto `dev`) e `id_lote` (Data Factory envía su RunId; a mano se genera `manual-<uuid>`).
+Parámetros: `entorno` (por defecto `dev`), `id_lote` (Data Factory envía el RunId del maestro; a mano se genera `manual-<uuid>`) y `simular_fallo` (solo pruebas: nombre de la tabla que debe fallar).
+
+## Tareas independientes
+
+Cada tabla es una tarea con dependencias explícitas. Si una falla, el error queda en `err_pipeline`, se omiten solo las que dependen de ella y las demás continúan. En un reintento del mismo `id_lote`, las tablas terminadas no se repiten.
+
+```mermaid
+flowchart LR
+    GEO[GEO_ZONAS] --> OPE[OPE_CONDUCTORES] --> GPS[GPS_RUTAS]
+    GEO & OPE & CLI[CLI_REMITENTES] --> TMS[TMS_ENVIOS] --> CAL[CAL_DESTINATARIOS] & DIR[DIR_NOVEDADES]
+```
+
+Cada fila de Bronze se etiqueta una sola vez con su versión y la primera regla que incumple, en una tabla intermedia (`operaciones.stg_silver_<tabla>`) que se borra al terminar. De ahí salen los conteos, los errores, los nulos y la tabla final, sin `.cache()`: el notebook corre en cómputo serverless.
 
 ## Flujo por tabla
 

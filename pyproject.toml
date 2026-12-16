@@ -1,6 +1,6 @@
 [project]
 name = "dataknow-logitrack-pipeline"
-version = "0.4.0"
+version = "0.5.0"
 description = "Pipeline de datos end-to-end para LogiTrack S.A.S. (prueba técnica DataKnow)"
 requires-python = ">=3.11"
 authors = [{ name = "Joahan Hernández Granados" }]
@@ -20,6 +20,7 @@ select = ["E", "F", "W", "I", "B", "UP", "SIM", "N"]
 "pipelines/silver/*.py" = ["F821", "E402", "N812"]
 "pipelines/gold/*.py" = ["F821", "E402", "N812"]
 "pipelines/calidad/*.py" = ["F821", "E402", "N812"]
+"pipelines/operacion/*.py" = ["F821", "E402", "N812"]
 
 [tool.ruff.format]
 quote-style = "double"

@@ -23,7 +23,7 @@ resource "azurerm_role_assignment" "contenedores" {
   principal_type       = "ServicePrincipal"
 }
 
-# Data Factory solo lee secretos (por ejemplo, el webhook de notificaciones de la Fase 4)
+# Data Factory solo puede leer secretos del Key Vault, nunca escribirlos
 resource "azurerm_role_assignment" "adf_key_vault" {
   scope                = azurerm_key_vault.principal.id
   role_definition_name = "Key Vault Secrets User"

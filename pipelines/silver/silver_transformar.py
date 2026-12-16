@@ -1,6 +1,6 @@
 # Databricks notebook source
 # MAGIC %md
-# MAGIC # Silver — limpieza y conformación (pasos 3.8 y 3.9)
+# MAGIC # Silver — limpieza y conformación (pasos 3.8, 3.9 y 4.2)
 # MAGIC
 # MAGIC Lee el Parquet de Bronze y produce las 7 tablas de `logitrack_<entorno>.silver` en Delta.
 # MAGIC
@@ -14,15 +14,25 @@
 # MAGIC   teléfonos y correos en texto libre (A11).
 # MAGIC - **Calidad:** `operaciones.calidad_silver_tablas` y `calidad_silver_columnas` por lote.
 # MAGIC
+# MAGIC **Una tarea por tabla.** Si una falla, el error queda en `err_pipeline`, se omiten solo las
+# MAGIC tablas que dependen de ella y el resto se procesa. En un reintento del mismo `id_lote`, las
+# MAGIC tablas que ya terminaron no se repiten.
+# MAGIC
+# MAGIC **Una lectura por tabla.** Cada fila de Bronze se etiqueta con su versión y la primera regla
+# MAGIC que incumple, y se guarda en una tabla intermedia (`operaciones.stg_silver_*`); conteos,
+# MAGIC errores, nulos y tabla final salen de ahí. Sin `.cache()`, corre en cómputo serverless.
+# MAGIC
 # MAGIC Idempotente: cada tabla Silver se reconstruye desde Bronze y se sobrescribe de forma
 # MAGIC atómica; calidad y errores del mismo `id_lote` se reemplazan.
 
 # COMMAND ----------
 
+# MAGIC %run ../operacion/utilidades
+
+# COMMAND ----------
+
 import hashlib
 import hmac
-import uuid
-from datetime import UTC, datetime
 from functools import reduce
 
 import pandas as pd
@@ -30,33 +40,24 @@ from pyspark.sql import DataFrame, Window
 from pyspark.sql import functions as F
 from pyspark.sql.functions import pandas_udf
 
-dbutils.widgets.text("entorno", "dev")
-dbutils.widgets.text("id_lote", "")
-
-ENTORNO = dbutils.widgets.get("entorno")
-ID_LOTE = dbutils.widgets.get("id_lote") or f"manual-{uuid.uuid4()}"
-CATALOGO = f"logitrack_{ENTORNO}"
-INICIO = datetime.now(UTC)
-
-# Data Factory escribe DATETIME2 (hora de Bogotá sin zona) como instante UTC en Parquet.
-# Con la sesión en UTC, el valor de pared se conserva y se guarda como TIMESTAMP_NTZ.
-spark.conf.set("spark.sql.session.timeZone", "UTC")
-
 FECHA_MINIMA = "2016-01-01"  # fundación de la empresa (A4)
 HOY_BOGOTA = F.to_date(F.from_utc_timestamp(F.current_timestamp(), "America/Bogota"))
+BRONZE = ruta("bronze")
 
-
-def ruta(contenedor: str) -> str:
-    fila = spark.sql(f"DESCRIBE EXTERNAL LOCATION el_{contenedor}_{ENTORNO}").collect()[0]
-    return fila["url"].rstrip("/") + "/"
-
-
-BRONZE, OPERACIONES = ruta("bronze"), ruta("operaciones")
-print(f"Lote {ID_LOTE} · Bronze {BRONZE} · catálogo {CATALOGO}")
+LLAVES = {
+    "GEO_ZONAS": "id_zona",
+    "CLI_REMITENTES": "id_remitente",
+    "OPE_CONDUCTORES": "cond_id",
+    "TMS_ENVIOS": "id_envio",
+    "GPS_RUTAS": "id_ruta",
+    "CAL_DESTINATARIOS": "id_calificacion",
+    "DIR_NOVEDADES": "id_novedad",
+}
+EXCLUSION = ("critica", "Exclusión del registro (error NULO_CRITICO)")
 
 # COMMAND ----------
 
-# MAGIC %md ## Utilidades: PII, errores y calidad
+# MAGIC %md ## Utilidades: PII y lectura
 
 # COMMAND ----------
 
@@ -91,43 +92,6 @@ def enmascarar(columna: str):
     )
 
 
-errores: list[DataFrame] = []
-calidad_tablas: list[dict] = []
-calidad_columnas: list[tuple] = []
-
-
-def a_errores(df: DataFrame, tabla: str, llave: list[str], regla: str, motivo: str) -> None:
-    """Registra filas rechazadas (ya sin PII) en la tabla de errores con su motivo."""
-    columnas = [c for c in df.columns if not c.startswith("_")]
-    errores.append(
-        df.select(
-            F.lit(ID_LOTE).alias("id_lote"),
-            F.lit("silver").alias("capa"),
-            F.lit(tabla).alias("tabla"),
-            F.concat_ws("|", *[F.col(c).cast("string") for c in llave]).alias("clave_registro"),
-            F.lit(regla).alias("regla"),
-            F.lit(motivo).alias("motivo"),
-            F.to_json(F.struct(*columnas)).alias("registro_original"),
-            F.current_timestamp().alias("fecha_utc"),
-        )
-    )
-
-
-def aplicar_reglas(df: DataFrame, tabla: str, llave: list[str], reglas: list) -> tuple:
-    """Cada regla (código, motivo, condición de rechazo) separa sus filas; una fila cae en la
-    primera regla que incumple. Devuelve (filas válidas, rechazadas)."""
-    rechazadas = 0
-    for regla, motivo, condicion in reglas:
-        df = df.withColumn("_rechazo", F.coalesce(condicion, F.lit(False))).cache()
-        malas = df.where("_rechazo").drop("_rechazo")
-        n = malas.count()
-        if n:
-            a_errores(malas, tabla, llave, regla, motivo)
-        rechazadas += n
-        df = df.where(~F.col("_rechazo")).drop("_rechazo")
-    return df, rechazadas
-
-
 def leer_bronze(tabla: str) -> DataFrame:
     df = spark.read.parquet(BRONZE + tabla).drop("anio", "mes", "dia")
     # Marcas de tiempo de negocio: valor de pared de Bogotá, sin zona
@@ -135,73 +99,6 @@ def leer_bronze(tabla: str) -> DataFrame:
         if tipo == "timestamp" and not nombre.startswith("_"):
             df = df.withColumn(nombre, F.col(nombre).cast("timestamp_ntz"))
     return df
-
-
-def deduplicar(df: DataFrame, tabla: str, llave: list[str]) -> tuple:
-    """A1: duplicados exactos. Versiones: la más reciente por llave; una versión distinta del
-    mismo lote de Bronze es un reproceso del legado (A2) y va a errores; una versión de un lote
-    anterior es una actualización normal (carga incremental) y solo se reemplaza."""
-    fuente = [c for c in df.columns if not c.startswith("_")]
-    filas_bronze = df.count()
-
-    w_exacto = Window.partitionBy(F.xxhash64(*fuente), *llave).orderBy("_fecha_ingesta_utc")
-    df = df.withColumn("_n", F.row_number().over(w_exacto))
-    duplicados = df.where("_n > 1").count()
-    df = df.where("_n = 1").drop("_n")
-
-    w_version = Window.partitionBy(*llave).orderBy(
-        F.col("fec_modificacion").desc(), F.col("_fecha_ingesta_utc").desc()
-    )
-    df = (
-        df.withColumn("_rn", F.row_number().over(w_version))
-        .withColumn("_lote_vigente", F.first("_id_lote").over(w_version))
-        .cache()
-    )
-    anteriores = df.where("_rn > 1")
-    reproceso = anteriores.where(F.col("_id_lote") == F.col("_lote_vigente"))
-    n_reproceso = reproceso.count()
-    if n_reproceso:
-        a_errores(
-            reproceso, tabla, llave, "A2", "Mismo identificador con otro contenido en el mismo lote"
-        )
-    reemplazadas = anteriores.count() - n_reproceso
-    df = df.where("_rn = 1").drop("_rn", "_lote_vigente")
-    return df, {
-        "filas_bronze": filas_bronze,
-        "duplicados_exactos": duplicados,
-        "versiones_reemplazadas": reemplazadas,
-        "rechazados_a2": n_reproceso,
-    }
-
-
-def perfil_nulos(df: DataFrame, tabla: str, estrategia: dict) -> None:
-    """% de nulos por columna de la fuente, antes de imputar, con su estrategia documentada."""
-    fuente = [c for c in df.columns if not c.startswith("_")]
-    total = df.count()
-    conteos = df.select([F.sum(F.col(c).isNull().cast("long")).alias(c) for c in fuente]).first()
-    for c in fuente:
-        nulos = conteos[c] or 0
-        tipo, accion = estrategia.get(c, ("critica", "Exclusión del registro (error NULO_CRITICO)"))
-        calidad_columnas.append(
-            (tabla, c, int(nulos), round(100.0 * nulos / total, 4) if total else 0.0, tipo, accion)
-        )
-
-
-def excluir_nulos_criticos(
-    df: DataFrame,
-    tabla: str,
-    llave: list[str],
-    estrategia: dict,
-    fuente: list[str],
-    renombres: dict | None = None,
-) -> tuple:
-    """Exclusión de registros con un campo crítico nulo: toda columna de la fuente sin otra
-    estrategia. Para columnas con PII se revisa su versión seudonimizada (renombres), así la
-    tabla de errores nunca guarda el dato original."""
-    renombres = renombres or {}
-    criticas = [renombres.get(c, c) for c in fuente if c not in estrategia]
-    condicion = reduce(lambda a, b: a | b, [F.col(c).isNull() for c in criticas])
-    return aplicar_reglas(df, tabla, llave, [("NULO_CRITICO", "Campo obligatorio nulo", condicion)])
 
 
 def ts(fecha: str, hora: str):
@@ -212,69 +109,227 @@ def ts(fecha: str, hora: str):
     )
 
 
-def huerfanos_a_errores(
-    df: DataFrame, tabla: str, llave: list[str], columna: str, validos: DataFrame, clave: str
-) -> tuple:
-    """Integridad referencial (A5): los registros sin padre en la dimensión van a errores."""
-    ref = validos.select(F.col(clave).alias("_ref"))
-    df = df.join(ref, df[columna] == ref["_ref"], "left").cache()
-    huerfanos = df.where(F.col("_ref").isNull()).drop("_ref")
-    n = huerfanos.count()
-    if n:
-        a_errores(huerfanos, tabla, llave, "A5", f"{columna} sin registro válido en la dimensión")
-    return df.where(F.col("_ref").isNotNull()).drop("_ref"), n
+def seed(nombre: str) -> DataFrame:
+    return spark.read.option("header", True).csv(f"{OPERACIONES}seeds/{nombre}.csv")
 
 
-def fuente_de(df: DataFrame) -> list[str]:
-    return [c for c in df.columns if not c.startswith("_")]
+# COMMAND ----------
+
+# MAGIC %md ## Proceso común de una tabla
+
+# COMMAND ----------
 
 
-LLAVES = {
-    "GEO_ZONAS": ["id_zona"],
-    "CLI_REMITENTES": ["id_remitente"],
-    "OPE_CONDUCTORES": ["cond_id"],
-    "TMS_ENVIOS": ["id_envio"],
-    "GPS_RUTAS": ["id_ruta"],
-    "CAL_DESTINATARIOS": ["id_calificacion"],
-    "DIR_NOVEDADES": ["id_novedad"],
-}
+def etiquetar_versiones(df: DataFrame, llave: str) -> DataFrame:
+    """Marca cada fila de Bronze en `_version`:
+    - DUPLICADO (A1): idéntica a otra en todas las columnas de la fuente.
+    - VIGENTE: la más reciente de su llave.
+    - REPROCESO (A2): otro contenido con la misma llave en el mismo lote de Bronze.
+    - REEMPLAZADA: versión de un lote anterior (actualización normal de la carga incremental)."""
+    fuente = [c for c in df.columns if not c.startswith("_")]
+    w_exacto = Window.partitionBy(F.xxhash64(*fuente), llave).orderBy("_fecha_ingesta_utc")
+    df = df.withColumn("_n", F.row_number().over(w_exacto))
+    # Los duplicados exactos quedan al final para que nunca sean la versión vigente
+    w_version = Window.partitionBy(llave).orderBy(
+        (F.col("_n") > 1).asc(),
+        F.col("fec_modificacion").desc(),
+        F.col("_fecha_ingesta_utc").desc(),
+    )
+    return (
+        df.withColumn("_rn", F.row_number().over(w_version))
+        .withColumn("_lote_vigente", F.first("_id_lote").over(w_version))
+        .withColumn(
+            "_version",
+            F.when(F.col("_n") > 1, "DUPLICADO")
+            .when(F.col("_rn") == 1, "VIGENTE")
+            .when(F.col("_id_lote") == F.col("_lote_vigente"), "REPROCESO")
+            .otherwise("REEMPLAZADA"),
+        )
+        .drop("_n", "_rn", "_lote_vigente")
+    )
 
 
-def guardar(df: DataFrame, tabla: str, metricas: dict, rechazados: int, comentario: str) -> None:
+def con_referencia(df: DataFrame, columna: str, dimension: str) -> DataFrame:
+    """Integridad referencial (A5): `_ref_<columna>` es verdadero si la llave existe en la
+    dimensión ya validada de Silver. La llave de la dimensión es única: no multiplica filas."""
+    tabla = dimension.lower()
+    ref = spark.table(f"{S}.{tabla}").select(
+        F.col(LLAVES[dimension]).alias("_llave"), F.lit(True).alias(f"_ref_{columna}")
+    )
+    return df.join(ref, df[columna] == ref["_llave"], "left").drop("_llave")
+
+
+def reemplazar_lote(nombre: str, datos: DataFrame, tabla: str) -> None:
+    """Escribe las filas de este lote y tabla; si ya existían (reintento), las reemplaza."""
+    destino = f"{OPS}.{nombre}"
+    if spark.catalog.tableExists(destino):
+        spark.sql(f"DELETE FROM {destino} WHERE id_lote = '{ID_LOTE}' AND tabla = '{tabla}'")
+    datos.write.mode("append").saveAsTable(destino)
+
+
+def ya_procesada(tabla: str) -> bool:
+    destino = f"{OPS}.calidad_silver_tablas"
+    return spark.catalog.tableExists(destino) and bool(
+        spark.table(destino)
+        .where((F.col("id_lote") == ID_LOTE) & (F.col("tabla") == tabla))
+        .count()
+    )
+
+
+def procesar(
+    tabla: str,
+    comentario: str,
+    estrategia: dict,
+    transformar,
+    reglas=(),
+    referencias=(),
+    avisos=(),
+    al_guardar=lambda df: df,
+) -> None:
+    """Bronze → Silver de una tabla.
+
+    - `transformar`: tipado, enriquecimiento y PII. Va antes que cualquier registro de errores,
+      así la tabla de errores y la intermedia nunca guardan datos personales.
+    - `reglas`: (código, motivo, condición de rechazo); una fila cae en la primera que incumple.
+    - `referencias`: (columna, dimensión) para la integridad referencial.
+    - `avisos`: se registran en errores pero la fila se conserva.
+    """
+    if ya_procesada(tabla):
+        print(f"{tabla}: ya procesada en el lote {ID_LOTE}; no se repite")
+        return
+    llave = LLAVES[tabla]
+    df = etiquetar_versiones(leer_bronze(tabla), llave)
+    fuente = [c for c in df.columns if not c.startswith("_")]
+
+    # Columnas nulas de cada fila tal como llegaron, antes de imputar: base del reporte de nulos
+    # y de la exclusión por campo crítico (toda columna de la fuente sin otra estrategia)
+    df = df.withColumn(
+        "_nulas", F.array_compact(F.array(*[F.when(F.col(c).isNull(), F.lit(c)) for c in fuente]))
+    )
+    criticas = F.array(*[F.lit(c) for c in fuente if c not in estrategia])
+    df = transformar(df)
+    for columna, dimension in referencias:
+        df = con_referencia(df, columna, dimension)
+
+    reglas = [
+        ("NULO_CRITICO", "Campo obligatorio nulo", F.arrays_overlap("_nulas", criticas)),
+        *reglas,
+        *[
+            ("A5", f"{c} sin registro válido en la dimensión", F.col(f"_ref_{c}").isNull())
+            for c, _ in referencias
+        ],
+    ]
+
+    def primera(indice: int):
+        """Código (0) o motivo (1) de la primera regla incumplida; nulo si la fila es válida."""
+        cumplidas = [F.when(condicion, F.lit(r[indice])) for *r, condicion in reglas]
+        motivo_a2 = ("A2", "Mismo identificador con otro contenido en el mismo lote")[indice]
+        return F.when(F.col("_version") == "REPROCESO", motivo_a2).when(
+            F.col("_version") == "VIGENTE", F.coalesce(*cumplidas)
+        )
+
+    intermedia = f"{OPS}.stg_silver_{tabla.lower()}"
+    (
+        df.withColumn("_regla", primera(0))
+        .withColumn("_motivo_rechazo", primera(1))
+        .write.format("delta")
+        .mode("overwrite")
+        .option("overwriteSchema", "true")
+        .saveAsTable(intermedia)
+    )
+    etiquetada = spark.table(intermedia)
+    vigentes = etiquetada.where("_version = 'VIGENTE'")
+    validas = vigentes.where("_regla IS NULL")
+    rechazadas = etiquetada.where("_regla IS NOT NULL")
+    conteo = {r["_version"]: r["n"] for r in etiquetada.groupBy("_version").agg(
+        F.count("*").alias("n")).collect()}  # fmt: skip
+    n_rechazadas = rechazadas.count()
+
     # Un join que multiplica filas (por ejemplo, un catálogo con llaves repetidas) se detecta aquí
-    repetidas = df.groupBy(*LLAVES[tabla]).count().where("count > 1").count()
+    repetidas = validas.groupBy(llave).count().where("count > 1").count()
     assert repetidas == 0, f"{tabla}: {repetidas} llaves repetidas antes de escribir Silver"
-    destino = f"{CATALOGO}.silver.{tabla.lower()}"
-    salida = (
-        df.withColumnRenamed("_fecha_ingesta_utc", "bronze_fecha_ingesta_utc")
-        .withColumnRenamed("_id_lote", "bronze_id_lote")
-        .drop("_sistema_fuente")
+
+    def a_errores(filas: DataFrame, regla, motivo) -> DataFrame:
+        columnas = [c for c in filas.columns if not c.startswith("_")]
+        return filas.select(
+            F.lit(ID_LOTE).alias("id_lote"),
+            F.lit("silver").alias("capa"),
+            F.lit(tabla).alias("tabla"),
+            F.col(llave).cast("string").alias("clave_registro"),
+            regla.alias("regla"),
+            motivo.alias("motivo"),
+            F.to_json(F.struct(*columnas)).alias("registro_original"),
+            F.current_timestamp().alias("fecha_utc"),
+        )
+
+    errores = [a_errores(rechazadas, F.col("_regla"), F.col("_motivo_rechazo"))]
+    errores += [
+        a_errores(vigentes.where(condicion), F.lit(codigo), F.lit(motivo))
+        for codigo, motivo, condicion in avisos
+    ]
+    reemplazar_lote("err_pipeline", reduce(DataFrame.unionByName, errores), tabla)
+
+    destino = f"{S}.{tabla.lower()}"
+    internas = [c for c in validas.columns if c.startswith("_")]
+    (
+        al_guardar(validas)
+        .withColumn("bronze_fecha_ingesta_utc", F.col("_fecha_ingesta_utc"))
+        .withColumn("bronze_id_lote", F.col("_id_lote"))
         .withColumn("silver_id_lote", F.lit(ID_LOTE))
         .withColumn("silver_procesado_utc", F.current_timestamp())
-    )
-    (
-        salida.write.format("delta")
+        .drop(*internas)
+        .write.format("delta")
         .mode("overwrite")
         .option("overwriteSchema", "true")
         .saveAsTable(destino)
     )
     spark.sql(f"COMMENT ON TABLE {destino} IS '{comentario}'")
     filas = spark.table(destino).count()
-    evaluados = filas + rechazados
-    calidad_tablas.append(
-        {
-            **metricas,
-            "tabla": tabla,
-            "rechazados": rechazados,
-            "filas_silver": filas,
-            "pct_conformes": round(100.0 * filas / evaluados, 4) if evaluados else 100.0,
-        }
+
+    # Reporte de calidad del lote
+    ahora = datetime.now(UTC)
+    n_vigentes = conteo.get("VIGENTE", 0)
+    nulos = {
+        r["columna"]: r["n"]
+        for r in vigentes.select(F.explode("_nulas").alias("columna"))
+        .groupBy("columna")
+        .agg(F.count("*").alias("n"))
+        .collect()
+    }
+    columnas = [
+        (ID_LOTE, ahora, tabla, c, nulos.get(c, 0),
+         round(100.0 * nulos.get(c, 0) / n_vigentes, 4) if n_vigentes else 0.0,
+         *estrategia.get(c, EXCLUSION))
+        for c in fuente
+    ]  # fmt: skip
+    reemplazar_lote(
+        "calidad_silver_columnas",
+        spark.createDataFrame(
+            columnas,
+            "id_lote string, fecha_utc timestamp, tabla string, columna string, nulos long, "
+            "pct_nulos double, clasificacion string, estrategia string",
+        ),
+        tabla,
     )
-    print(f"{tabla}: {filas:,} filas en Silver · {rechazados:,} rechazadas · {metricas}")
-
-
-def seed(nombre: str) -> DataFrame:
-    return spark.read.option("header", True).csv(f"{OPERACIONES}seeds/{nombre}.csv")
+    evaluados = filas + n_rechazadas
+    resumen = (
+        ID_LOTE, ahora, tabla, sum(conteo.values()), conteo.get("DUPLICADO", 0),
+        conteo.get("REEMPLAZADA", 0), n_rechazadas, filas,
+        round(100.0 * filas / evaluados, 4) if evaluados else 100.0,
+    )  # fmt: skip
+    # Se escribe al final: es la marca de que la tabla terminó (ya_procesada)
+    reemplazar_lote(
+        "calidad_silver_tablas",
+        spark.createDataFrame(
+            [resumen],
+            "id_lote string, fecha_utc timestamp, tabla string, filas_bronze long, "
+            "duplicados_exactos long, versiones_reemplazadas long, rechazados long, "
+            "filas_silver long, pct_conformes double",
+        ),
+        tabla,
+    )
+    spark.sql(f"DROP TABLE IF EXISTS {intermedia}")
+    print(f"{tabla}: {filas:,} filas en Silver · {n_rechazadas:,} rechazadas · {conteo}")
 
 
 # COMMAND ----------
@@ -283,117 +338,121 @@ def seed(nombre: str) -> DataFrame:
 
 # COMMAND ----------
 
-# GEO_ZONAS: enriquecida con ciudad y departamento (seed de ciudades)
-tabla, llave = "GEO_ZONAS", ["id_zona"]
-estrategia = {"barrio_referencia": ("no_critica", "Imputación: 'Sin referencia'")}
-df, metricas = deduplicar(leer_bronze(tabla), tabla, llave)
-perfil_nulos(df, tabla, estrategia)
-df, r_nulos = excluir_nulos_criticos(df, tabla, llave, estrategia, fuente_de(df))
-ciudades = seed("ciudades").select(
-    F.col("id_ciudad").cast("smallint"), "nombre_ciudad", "departamento"
-)
-df = df.join(ciudades, "id_ciudad", "left")
-df, r_reglas = aplicar_reglas(
-    df,
-    tabla,
-    llave,
-    [
-        ("CATALOGO", "id_ciudad fuera del catálogo de ciudades", F.col("nombre_ciudad").isNull()),
-        ("RANGO", "nivel_trafico_prom fuera de 1 a 5", ~F.col("nivel_trafico_prom").between(1, 5)),
-    ],
-)
-df = df.withColumn("barrio_referencia", F.coalesce("barrio_referencia", F.lit("Sin referencia")))
-rechazados = r_nulos + r_reglas + metricas["rechazados_a2"]
-guardar(df, tabla, metricas, rechazados, "Zonas de entrega con ciudad y departamento")
-zonas_validas = spark.table(f"{CATALOGO}.silver.geo_zonas").select("id_zona")
 
-# COMMAND ----------
-
-# CLI_REMITENTES: SLA numérico en horas (A7) y segmento de industria estandarizado
-tabla, llave = "CLI_REMITENTES", ["id_remitente"]
-estrategia = {}
-df, metricas = deduplicar(leer_bronze(tabla), tabla, llave)
-perfil_nulos(df, tabla, estrategia)
-df, r_nulos = excluir_nulos_criticos(df, tabla, llave, estrategia, fuente_de(df))
-# Las variantes difieren solo en mayúsculas ("Moto", "MOTO"): al normalizar la llave se repiten y
-# el join multiplicaría filas. Se deja una fila por variante normalizada.
-segmentos = (
-    seed("segmentos_cliente")
-    .select(F.lower(F.trim("variante_fuente")).alias("_variante"), "segmento")
-    .dropDuplicates(["_variante"])
-)
-sla = F.regexp_extract("sla_entrega_horas", r"^\s*(\d+)\s*(h|hrs|horas)?\s*$", 1)
-df = (
-    df.withColumn("ind_sla_texto", (~F.col("sla_entrega_horas").rlike(r"^\s*\d+\s*$")).cast("int"))
-    .withColumn("sla_entrega_horas", F.when(sla == "", None).otherwise(sla).cast("int"))
-    .withColumn("_variante", F.lower(F.trim("tipo_cliente")))
-    .join(segmentos, "_variante", "left")
-    .drop("_variante")
-    .withColumn("segmento", F.coalesce("segmento", F.lit("Otro")))
-    .withColumn("activo", F.col("activo").cast("boolean"))
-)
-df, r_reglas = aplicar_reglas(
-    df,
-    tabla,
-    llave,
-    [("A7", "sla_entrega_horas no convertible a horas", F.col("sla_entrega_horas").isNull())],
-)
-rechazados = r_nulos + r_reglas + metricas["rechazados_a2"]
-guardar(df, tabla, metricas, rechazados, "Remitentes con SLA en horas y segmento estandarizado")
-remitentes_validos = spark.table(f"{CATALOGO}.silver.cli_remitentes").select("id_remitente")
-
-# COMMAND ----------
-
-# OPE_CONDUCTORES: PII seudonimizada antes de cualquier validación; vehículo en catálogo controlado
-tabla, llave = "OPE_CONDUCTORES", ["cond_id"]
-estrategia = {
-    "calific_promedio_acum": ("no_critica", "Indicador binario ind_calific_nula; se conserva nulo"),
-}
-df, metricas = deduplicar(leer_bronze(tabla), tabla, llave)
-perfil_nulos(df, tabla, estrategia)
-fuente = fuente_de(df)
-df = (
-    df.withColumn("nomb_cond_hmac", hmac_sha256("nomb_cond"))
-    .withColumn("apell_cond_hmac", hmac_sha256("apell_cond"))
-    .withColumn(
-        "nombre_enmascarado", F.concat_ws(" ", enmascarar("nomb_cond"), enmascarar("apell_cond"))
+def geo_zonas() -> None:
+    """Zonas enriquecidas con ciudad y departamento (seed de ciudades)."""
+    ciudades = seed("ciudades").select(
+        F.col("id_ciudad").cast("smallint"), "nombre_ciudad", "departamento"
     )
-    .withColumn("num_doc_hmac", hmac_sha256("num_doc_hash"))
-    .drop("nomb_cond", "apell_cond", "num_doc_hash")
-)
-pii = {
-    "nomb_cond": "nomb_cond_hmac",
-    "apell_cond": "apell_cond_hmac",
-    "num_doc_hash": "num_doc_hmac",
-}
-df, r_nulos = excluir_nulos_criticos(df, tabla, llave, estrategia, fuente, pii)
-vehiculos = (
-    seed("tipos_vehiculo")
-    .select(
-        F.lower(F.trim("variante_fuente")).alias("_variante"), F.col("categoria").alias("vehiculo")
+    trafico = F.col("nivel_trafico_prom")
+    procesar(
+        "GEO_ZONAS",
+        "Zonas de entrega con ciudad y departamento",
+        {"barrio_referencia": ("no_critica", "Imputación: 'Sin referencia'")},
+        lambda df: df.join(ciudades, "id_ciudad", "left").withColumn(
+            "barrio_referencia", F.coalesce("barrio_referencia", F.lit("Sin referencia"))
+        ),
+        reglas=[
+            (
+                "CATALOGO",
+                "id_ciudad fuera del catálogo de ciudades",
+                F.col("nombre_ciudad").isNull(),
+            ),
+            ("RANGO", "nivel_trafico_prom fuera de 1 a 5", ~trafico.between(1, 5)),
+        ],
     )
-    .dropDuplicates(["_variante"])
-)
-df = (
-    df.withColumn("_variante", F.lower(F.trim("tip_vehiculo")))
-    .join(vehiculos, "_variante", "left")
-    .drop("_variante")
-    .withColumn("ind_calific_nula", F.col("calific_promedio_acum").isNull().cast("int"))
-    .withColumn("activo", F.col("activo").cast("boolean"))
-)
-df, r_reglas = aplicar_reglas(
-    df,
-    tabla,
-    llave,
-    [("CATALOGO", "tip_vehiculo fuera del catálogo controlado", F.col("vehiculo").isNull())],
-)
-# La zona asignada es una referencia lógica (no FK): se registra el caso sin excluir al conductor
-sin_zona = df.join(zonas_validas, df.cod_zona_asignada == zonas_validas.id_zona, "left_anti")
-if sin_zona.count():
-    a_errores(sin_zona, tabla, llave, "A5", "cod_zona_asignada sin zona (se conserva)")
-rechazados = r_nulos + r_reglas + metricas["rechazados_a2"]
-guardar(df, tabla, metricas, rechazados, "Conductores sin PII directa (HMAC y enmascarado)")
-conductores_validos = spark.table(f"{CATALOGO}.silver.ope_conductores").select("cond_id")
+
+
+def cli_remitentes() -> None:
+    """SLA numérico en horas (A7) y segmento de industria estandarizado."""
+    # Las variantes difieren solo en mayúsculas ("Moto", "MOTO"): al normalizar la llave se
+    # repiten y el join multiplicaría filas. Se deja una fila por variante normalizada.
+    segmentos = (
+        seed("segmentos_cliente")
+        .select(F.lower(F.trim("variante_fuente")).alias("_variante"), "segmento")
+        .dropDuplicates(["_variante"])
+    )
+    sla = F.regexp_extract("sla_entrega_horas", r"^\s*(\d+)\s*(h|hrs|horas)?\s*$", 1)
+    es_texto = ~F.col("sla_entrega_horas").rlike(r"^\s*\d+\s*$")
+    procesar(
+        "CLI_REMITENTES",
+        "Remitentes con SLA en horas y segmento estandarizado",
+        {},
+        lambda df: (
+            df.withColumn("ind_sla_texto", es_texto.cast("int"))
+            .withColumn("sla_entrega_horas", F.when(sla == "", None).otherwise(sla).cast("int"))
+            .withColumn("_variante", F.lower(F.trim("tipo_cliente")))
+            .join(segmentos, "_variante", "left")
+            .drop("_variante")
+            .withColumn("segmento", F.coalesce("segmento", F.lit("Otro")))
+            .withColumn("activo", F.col("activo").cast("boolean"))
+        ),
+        reglas=[
+            (
+                "A7",
+                "sla_entrega_horas no convertible a horas",
+                F.col("sla_entrega_horas").isNull(),
+            )
+        ],
+    )
+
+
+def ope_conductores() -> None:
+    """PII seudonimizada antes de cualquier validación; vehículo en catálogo controlado."""
+    vehiculos = (
+        seed("tipos_vehiculo")
+        .select(
+            F.lower(F.trim("variante_fuente")).alias("_variante"),
+            F.col("categoria").alias("vehiculo"),
+        )
+        .dropDuplicates(["_variante"])
+    )
+
+    def transformar(df: DataFrame) -> DataFrame:
+        df = (
+            df.withColumn("nomb_cond_hmac", hmac_sha256("nomb_cond"))
+            .withColumn("apell_cond_hmac", hmac_sha256("apell_cond"))
+            .withColumn(
+                "nombre_enmascarado",
+                F.concat_ws(" ", enmascarar("nomb_cond"), enmascarar("apell_cond")),
+            )
+            .withColumn("num_doc_hmac", hmac_sha256("num_doc_hash"))
+            .drop("nomb_cond", "apell_cond", "num_doc_hash")
+            .withColumn("_variante", F.lower(F.trim("tip_vehiculo")))
+            .join(vehiculos, "_variante", "left")
+            .drop("_variante")
+            .withColumn("ind_calific_nula", F.col("calific_promedio_acum").isNull().cast("int"))
+            .withColumn("activo", F.col("activo").cast("boolean"))
+        )
+        return con_referencia(df, "cod_zona_asignada", "GEO_ZONAS")
+
+    procesar(
+        "OPE_CONDUCTORES",
+        "Conductores sin PII directa (HMAC y enmascarado)",
+        {
+            "calific_promedio_acum": (
+                "no_critica",
+                "Indicador binario ind_calific_nula; se conserva nulo",
+            )
+        },
+        transformar,
+        reglas=[
+            (
+                "CATALOGO",
+                "tip_vehiculo fuera del catálogo controlado",
+                F.col("vehiculo").isNull(),
+            )
+        ],
+        # La zona asignada es una referencia lógica (no FK): se registra sin excluir al conductor
+        avisos=[
+            (
+                "A5",
+                "cod_zona_asignada sin zona (se conserva)",
+                F.col("_ref_cod_zona_asignada").isNull(),
+            )
+        ],
+    )
+
 
 # COMMAND ----------
 
@@ -401,229 +460,212 @@ conductores_validos = spark.table(f"{CATALOGO}.silver.ope_conductores").select("
 
 # COMMAND ----------
 
-# TMS_ENVIOS: marcas de tiempo (R1), intentos (R5), motivo legible (R6) y anomalías A3 a A10
-tabla, llave = "TMS_ENVIOS", ["id_envio"]
-estructural = "estructural"
-estrategia = {
-    "peso_kg": ("no_critica", "Indicador binario ind_peso_nulo; se conserva nulo"),
-    "fec_intento1": (estructural, "Permitido: aún sin intento"),
-    "hra_intento1": (estructural, "Permitido: aún sin intento"),
-    "resultado_intento1": (estructural, "Permitido: aún sin intento"),
-    "fec_intento2": (estructural, "Permitido: sin segundo intento"),
-    "hra_intento2": (estructural, "Permitido: sin segundo intento"),
-    "resultado_intento2": (estructural, "Permitido: sin segundo intento"),
-    "fec_entrega_real": (estructural, "Permitido: no entregado (A10 si el estado es Entregado)"),
-    "motivo_fallo_cod": (estructural, "Permitido: sin intento fallido"),
-}
-df, metricas = deduplicar(leer_bronze(tabla), tabla, llave)
-perfil_nulos(df, tabla, estrategia)
-df, r_nulos = excluir_nulos_criticos(df, tabla, llave, estrategia, fuente_de(df))
-motivos = seed("motivos_fallo").select(
-    F.col("motivo_fallo_cod").alias("_motivo"), F.col("descripcion").alias("motivo_fallo_desc")
-)
-df = (
-    df.withColumn("ts_recepcion", ts("fec_recepcion", "hra_recepcion"))
-    .withColumn("ts_intento1", ts("fec_intento1", "hra_intento1"))
-    .withColumn("ts_intento2", ts("fec_intento2", "hra_intento2"))
-    .withColumn(
-        "motivo_fallo_cod", F.upper(F.regexp_replace(F.trim("motivo_fallo_cod"), r"\s+", "_"))
-    )
-    .join(motivos, F.col("motivo_fallo_cod") == F.col("_motivo"), "left")
-    .drop("_motivo")
-    .withColumn(
-        "num_intentos",
-        F.col("fec_intento1").isNotNull().cast("int")
-        + F.col("fec_intento2").isNotNull().cast("int"),
-    )
-    .withColumn("ind_peso_nulo", F.col("peso_kg").isNull().cast("int"))
-)
-df, r_reglas = aplicar_reglas(
-    df,
-    tabla,
-    llave,
-    [
-        (
-            "A4",
-            "fec_recepcion fuera de rango (antes de 2016 o futura)",
-            (F.col("fec_recepcion") < F.lit(FECHA_MINIMA)) | (F.col("fec_recepcion") > HOY_BOGOTA),
-        ),
-        (
-            "A3",
-            "fec_entrega_real anterior a la recepción",
-            F.col("fec_entrega_real") < F.col("ts_recepcion"),
-        ),
-        (
-            "A10",
-            "Estado Entregado sin fec_entrega_real",
-            (F.col("estado_final") == "Entregado") & F.col("fec_entrega_real").isNull(),
-        ),
-        (
-            "A10",
-            "Segundo intento sin primer intento",
-            F.col("fec_intento2").isNotNull() & F.col("fec_intento1").isNull(),
-        ),
-        (
-            "A6",
-            "motivo_fallo_cod fuera del catálogo",
-            F.col("motivo_fallo_cod").isNotNull() & F.col("motivo_fallo_desc").isNull(),
-        ),
-    ],
-)
-r_ref = 0
-for columna, validos, clave in [
-    ("cond_id", conductores_validos, "cond_id"),
-    ("id_zona_destino", zonas_validas, "id_zona"),
-    ("id_remitente", remitentes_validos, "id_remitente"),
-]:
-    df, n = huerfanos_a_errores(df, tabla, llave, columna, validos, clave)
-    r_ref += n
-rechazados = r_nulos + r_reglas + r_ref + metricas["rechazados_a2"]
-guardar(df, tabla, metricas, rechazados, "Envíos limpios, tipados y con integridad referencial")
-envios_validos = spark.table(f"{CATALOGO}.silver.tms_envios").select("id_envio")
 
-# Autocomprobación de zona horaria: la marca máxima leída de Bronze debe ser exactamente la
-# marca de agua que guardó Data Factory (mismo valor de pared de Bogotá)
-marca_adf = spark.read.json(f"{OPERACIONES}marcas_agua/TMS_ENVIOS.json").first()["marca_agua"]
-marca_spark = (
-    leer_bronze(tabla)
-    .agg(F.date_format(F.max("fec_modificacion"), "yyyy-MM-dd'T'HH:mm:ss"))
-    .first()[0]
-)
-assert marca_spark == marca_adf, f"Zona horaria desplazada: Spark {marca_spark}, ADF {marca_adf}"
-print(f"Zona horaria correcta: marca máxima {marca_spark} = marca de agua de Data Factory")
+def verificar_zona_horaria() -> None:
+    """La marca máxima leída de Bronze debe ser exactamente la marca de agua que guardó Data
+    Factory (mismo valor de pared de Bogotá). Si no, todas las horas quedarían desplazadas."""
+    marca_adf = spark.read.json(f"{OPERACIONES}marcas_agua/TMS_ENVIOS.json").first()["marca_agua"]
+    marca_spark = (
+        leer_bronze("TMS_ENVIOS")
+        .agg(F.date_format(F.max("fec_modificacion"), "yyyy-MM-dd'T'HH:mm:ss"))
+        .first()[0]
+    )
+    assert marca_spark == marca_adf, (
+        f"Zona horaria desplazada: Spark {marca_spark}, ADF {marca_adf}"
+    )
+    print(f"Zona horaria correcta: marca máxima {marca_spark} = marca de agua de Data Factory")
+
+
+def tms_envios() -> None:
+    """Marcas de tiempo (R1), intentos (R5), motivo legible (R6) y anomalías A3 a A10."""
+    verificar_zona_horaria()
+    motivos = seed("motivos_fallo").select(
+        F.col("motivo_fallo_cod").alias("_motivo"), F.col("descripcion").alias("motivo_fallo_desc")
+    )
+    sin_intento1 = ("estructural", "Permitido: aún sin intento")
+    sin_intento2 = ("estructural", "Permitido: sin segundo intento")
+
+    def transformar(df: DataFrame) -> DataFrame:
+        return (
+            df.withColumn("ts_recepcion", ts("fec_recepcion", "hra_recepcion"))
+            .withColumn("ts_intento1", ts("fec_intento1", "hra_intento1"))
+            .withColumn("ts_intento2", ts("fec_intento2", "hra_intento2"))
+            .withColumn(
+                "motivo_fallo_cod",
+                F.upper(F.regexp_replace(F.trim("motivo_fallo_cod"), r"\s+", "_")),
+            )
+            .join(motivos, F.col("motivo_fallo_cod") == F.col("_motivo"), "left")
+            .drop("_motivo")
+            .withColumn(
+                "num_intentos",
+                F.col("fec_intento1").isNotNull().cast("int")
+                + F.col("fec_intento2").isNotNull().cast("int"),
+            )
+            .withColumn("ind_peso_nulo", F.col("peso_kg").isNull().cast("int"))
+        )
+
+    procesar(
+        "TMS_ENVIOS",
+        "Envíos limpios, tipados y con integridad referencial",
+        {
+            "peso_kg": ("no_critica", "Indicador binario ind_peso_nulo; se conserva nulo"),
+            "fec_intento1": sin_intento1,
+            "hra_intento1": sin_intento1,
+            "resultado_intento1": sin_intento1,
+            "fec_intento2": sin_intento2,
+            "hra_intento2": sin_intento2,
+            "resultado_intento2": sin_intento2,
+            "fec_entrega_real": (
+                "estructural",
+                "Permitido: no entregado (A10 si el estado es Entregado)",
+            ),
+            "motivo_fallo_cod": ("estructural", "Permitido: sin intento fallido"),
+        },
+        transformar,
+        reglas=[
+            (
+                "A4",
+                "fec_recepcion fuera de rango (antes de 2016 o futura)",
+                (F.col("fec_recepcion") < F.lit(FECHA_MINIMA))
+                | (F.col("fec_recepcion") > HOY_BOGOTA),
+            ),
+            (
+                "A3",
+                "fec_entrega_real anterior a la recepción",
+                F.col("fec_entrega_real") < F.col("ts_recepcion"),
+            ),
+            (
+                "A10",
+                "Estado Entregado sin fec_entrega_real",
+                (F.col("estado_final") == "Entregado") & F.col("fec_entrega_real").isNull(),
+            ),
+            (
+                "A10",
+                "Segundo intento sin primer intento",
+                F.col("fec_intento2").isNotNull() & F.col("fec_intento1").isNull(),
+            ),
+            (
+                "A6",
+                "motivo_fallo_cod fuera del catálogo",
+                F.col("motivo_fallo_cod").isNotNull() & F.col("motivo_fallo_desc").isNull(),
+            ),
+        ],
+        referencias=[
+            ("cond_id", "OPE_CONDUCTORES"),
+            ("id_zona_destino", "GEO_ZONAS"),
+            ("id_remitente", "CLI_REMITENTES"),
+        ],
+    )
+
+
+def gps_rutas() -> None:
+    """Marcas de tiempo de la ruta y anomalías A4 y A9."""
+    procesar(
+        "GPS_RUTAS",
+        "Rutas GPS válidas con marcas de tiempo",
+        {
+            "consumo_combustible": (
+                "no_critica",
+                "Indicador binario ind_consumo_nulo; se conserva nulo",
+            )
+        },
+        lambda df: (
+            df.withColumn("ts_inicio", ts("fec_ruta", "hra_inicio"))
+            .withColumn("ts_fin", ts("fec_ruta", "hra_fin"))
+            .withColumn("ind_consumo_nulo", F.col("consumo_combustible").isNull().cast("int"))
+        ),
+        reglas=[
+            (
+                "A4",
+                "fec_ruta fuera de rango (antes de 2016 o futura)",
+                (F.col("fec_ruta") < F.lit(FECHA_MINIMA)) | (F.col("fec_ruta") > HOY_BOGOTA),
+            ),
+            ("A9", "hra_fin igual o anterior a hra_inicio", F.col("ts_fin") <= F.col("ts_inicio")),
+            ("A9", "km_recorridos igual a cero", F.col("km_recorridos") <= 0),
+        ],
+        referencias=[("cond_id", "OPE_CONDUCTORES")],
+    )
+
+
+def cal_destinatarios() -> None:
+    """PII redactada antes de validar (A11), puntaje fuera de rango (A8) y huérfanos (A5)."""
+    procesar(
+        "CAL_DESTINATARIOS",
+        "Calificaciones con comentarios sin PII",
+        {
+            "comentario_texto": ("no_critica", "Imputación: 'Sin comentario'"),
+            "canal_calificacion": ("no_critica", "Imputación: 'Desconocido'"),
+        },
+        lambda df: (
+            df.withColumn("_redactado", redactar("comentario_texto"))
+            .withColumn(
+                "ind_pii_detectada",
+                F.coalesce(
+                    (F.col("_redactado") != F.col("comentario_texto")).cast("int"), F.lit(0)
+                ),
+            )
+            .withColumn("comentario_texto", F.coalesce("_redactado", F.lit("Sin comentario")))
+            .drop("_redactado")
+            .withColumn(
+                "canal_calificacion", F.coalesce("canal_calificacion", F.lit("Desconocido"))
+            )
+            .withColumn("ind_puntaje_invalido", (~F.col("puntaje_1_5").between(1, 5)).cast("int"))
+        ),
+        referencias=[("id_envio", "TMS_ENVIOS")],
+        avisos=[
+            (
+                "A8",
+                "puntaje_1_5 fuera de 1 a 5 (se conserva como nulo)",
+                F.col("ind_puntaje_invalido") == 1,
+            )
+        ],
+        # El puntaje original queda en la tabla de errores; en Silver pasa a nulo
+        al_guardar=lambda df: df.withColumn(
+            "puntaje_1_5",
+            F.when(F.col("ind_puntaje_invalido") == 1, None).otherwise(F.col("puntaje_1_5")),
+        ),
+    )
+
+
+def dir_novedades() -> None:
+    """Agente seudonimizado y texto redactado antes de validar; tipo de novedad del catálogo."""
+    tipos = seed("tipos_novedad").select(
+        F.col("tip_novedad").alias("_tipo"),
+        F.col("descripcion").alias("tip_novedad_desc"),
+        (F.col("es_devolucion") == "1").alias("es_devolucion"),
+    )
+    procesar(
+        "DIR_NOVEDADES",
+        "Novedades con agente seudonimizado y texto sin PII",
+        {"desc_novedad": ("no_critica", "Imputación: 'Sin descripción'")},
+        lambda df: (
+            df.withColumn("id_agente_hmac", hmac_sha256(F.col("id_agente_registro").cast("string")))
+            .drop("id_agente_registro")
+            .withColumn("_redactado", redactar("desc_novedad"))
+            .withColumn(
+                "ind_pii_detectada",
+                F.coalesce((F.col("_redactado") != F.col("desc_novedad")).cast("int"), F.lit(0)),
+            )
+            .withColumn("desc_novedad", F.coalesce("_redactado", F.lit("Sin descripción")))
+            .drop("_redactado")
+            .join(tipos, F.col("tip_novedad") == F.col("_tipo"), "left")
+            .drop("_tipo")
+            .withColumn("requiere_accion", F.col("requiere_accion").cast("boolean"))
+        ),
+        reglas=[("CATALOGO", "tip_novedad fuera del catálogo", F.col("tip_novedad_desc").isNull())],
+        referencias=[("id_envio", "TMS_ENVIOS")],
+    )
+
 
 # COMMAND ----------
 
-# GPS_RUTAS: marcas de tiempo de la ruta y anomalías A4 y A9
-tabla, llave = "GPS_RUTAS", ["id_ruta"]
-estrategia = {
-    "consumo_combustible": ("no_critica", "Indicador binario ind_consumo_nulo; se conserva nulo"),
-}
-df, metricas = deduplicar(leer_bronze(tabla), tabla, llave)
-perfil_nulos(df, tabla, estrategia)
-df, r_nulos = excluir_nulos_criticos(df, tabla, llave, estrategia, fuente_de(df))
-df = (
-    df.withColumn("ts_inicio", ts("fec_ruta", "hra_inicio"))
-    .withColumn("ts_fin", ts("fec_ruta", "hra_fin"))
-    .withColumn("ind_consumo_nulo", F.col("consumo_combustible").isNull().cast("int"))
-)
-df, r_reglas = aplicar_reglas(
-    df,
-    tabla,
-    llave,
-    [
-        (
-            "A4",
-            "fec_ruta fuera de rango (antes de 2016 o futura)",
-            (F.col("fec_ruta") < F.lit(FECHA_MINIMA)) | (F.col("fec_ruta") > HOY_BOGOTA),
-        ),
-        ("A9", "hra_fin igual o anterior a hra_inicio", F.col("ts_fin") <= F.col("ts_inicio")),
-        ("A9", "km_recorridos igual a cero", F.col("km_recorridos") <= 0),
-    ],
-)
-df, r_ref = huerfanos_a_errores(df, tabla, llave, "cond_id", conductores_validos, "cond_id")
-rechazados = r_nulos + r_reglas + r_ref + metricas["rechazados_a2"]
-guardar(df, tabla, metricas, rechazados, "Rutas GPS válidas con marcas de tiempo")
+# MAGIC %md ## Errores de Bronze en la tabla única de errores
 
 # COMMAND ----------
 
-# CAL_DESTINATARIOS: PII redactada antes de validar (A11), puntaje fuera de rango (A8), A5
-tabla, llave = "CAL_DESTINATARIOS", ["id_calificacion"]
-estrategia = {
-    "comentario_texto": ("no_critica", "Imputación: 'Sin comentario'"),
-    "canal_calificacion": ("no_critica", "Imputación: 'Desconocido'"),
-}
-df, metricas = deduplicar(leer_bronze(tabla), tabla, llave)
-perfil_nulos(df, tabla, estrategia)
-df = (
-    df.withColumn("_redactado", redactar("comentario_texto"))
-    .withColumn(
-        "ind_pii_detectada",
-        F.coalesce((F.col("_redactado") != F.col("comentario_texto")).cast("int"), F.lit(0)),
-    )
-    .withColumn("comentario_texto", F.coalesce("_redactado", F.lit("Sin comentario")))
-    .drop("_redactado")
-    .withColumn("canal_calificacion", F.coalesce("canal_calificacion", F.lit("Desconocido")))
-)
-df, r_nulos = excluir_nulos_criticos(df, tabla, llave, estrategia, fuente_de(df))
-df = df.withColumn("ind_puntaje_invalido", (~F.col("puntaje_1_5").between(1, 5)).cast("int"))
-invalidos = df.where("ind_puntaje_invalido = 1")
-if invalidos.count():
-    a_errores(invalidos, tabla, llave, "A8", "puntaje_1_5 fuera de 1 a 5 (se conserva como nulo)")
-df = df.withColumn(
-    "puntaje_1_5", F.when(F.col("ind_puntaje_invalido") == 1, None).otherwise(F.col("puntaje_1_5"))
-)
-df, r_ref = huerfanos_a_errores(df, tabla, llave, "id_envio", envios_validos, "id_envio")
-rechazados = r_nulos + r_ref + metricas["rechazados_a2"]
-guardar(df, tabla, metricas, rechazados, "Calificaciones con comentarios sin PII")
 
-# COMMAND ----------
-
-# DIR_NOVEDADES: agente seudonimizado y texto redactado antes de validar; tipo de novedad
-tabla, llave = "DIR_NOVEDADES", ["id_novedad"]
-estrategia = {"desc_novedad": ("no_critica", "Imputación: 'Sin descripción'")}
-df, metricas = deduplicar(leer_bronze(tabla), tabla, llave)
-perfil_nulos(df, tabla, estrategia)
-fuente = fuente_de(df)
-df = (
-    df.withColumn("id_agente_hmac", hmac_sha256(F.col("id_agente_registro").cast("string")))
-    .drop("id_agente_registro")
-    .withColumn("_redactado", redactar("desc_novedad"))
-    .withColumn(
-        "ind_pii_detectada",
-        F.coalesce((F.col("_redactado") != F.col("desc_novedad")).cast("int"), F.lit(0)),
-    )
-    .withColumn("desc_novedad", F.coalesce("_redactado", F.lit("Sin descripción")))
-    .drop("_redactado")
-)
-df, r_nulos = excluir_nulos_criticos(
-    df, tabla, llave, estrategia, fuente, {"id_agente_registro": "id_agente_hmac"}
-)
-tipos = seed("tipos_novedad").select(
-    F.col("tip_novedad").alias("_tipo"),
-    F.col("descripcion").alias("tip_novedad_desc"),
-    (F.col("es_devolucion") == "1").alias("es_devolucion"),
-)
-df = (
-    df.join(tipos, F.col("tip_novedad") == F.col("_tipo"), "left")
-    .drop("_tipo")
-    .withColumn("requiere_accion", F.col("requiere_accion").cast("boolean"))
-)
-df, r_reglas = aplicar_reglas(
-    df,
-    tabla,
-    llave,
-    [("CATALOGO", "tip_novedad fuera del catálogo", F.col("tip_novedad_desc").isNull())],
-)
-df, r_ref = huerfanos_a_errores(df, tabla, llave, "id_envio", envios_validos, "id_envio")
-rechazados = r_nulos + r_reglas + r_ref + metricas["rechazados_a2"]
-guardar(df, tabla, metricas, rechazados, "Novedades con agente seudonimizado y texto sin PII")
-
-# COMMAND ----------
-
-# MAGIC %md ## Tabla de errores y reporte de calidad
-
-# COMMAND ----------
-
-spark.sql(f"""
-CREATE TABLE IF NOT EXISTS {CATALOGO}.operaciones.err_pipeline (
-    id_lote STRING, capa STRING, tabla STRING, clave_registro STRING, regla STRING,
-    motivo STRING, registro_original STRING, fecha_utc TIMESTAMP
-) COMMENT 'Tabla de errores del pipeline: registros rechazados y fallos de actividades'
-""")
-
-# Errores de Silver de este lote (se reemplazan si el lote se vuelve a ejecutar)
-spark.sql(
-    f"DELETE FROM {CATALOGO}.operaciones.err_pipeline "
-    f"WHERE capa = 'silver' AND id_lote = '{ID_LOTE}'"
-)
-if errores:
-    reduce(DataFrame.unionByName, errores).write.mode("append").saveAsTable(
-        f"{CATALOGO}.operaciones.err_pipeline"
-    )
-
-# Errores que Data Factory registró en Bronze (JSON en operaciones/errores_pipeline/)
-try:
+def cargar_errores_bronze() -> None:
+    """Errores que Data Factory registró en JSON (operaciones/errores_pipeline/)."""
     bronze_err = spark.read.json(f"{OPERACIONES}errores_pipeline/").select(
         F.col("id_lote"),
         F.lit("bronze").alias("capa"),
@@ -634,62 +676,60 @@ try:
         F.lit(None).cast("string").alias("registro_original"),
         F.to_timestamp(F.substring("fecha_utc", 1, 19)).alias("fecha_utc"),
     )
-    bronze_err.createOrReplaceTempView("_bronze_err")
+    bronze_err.createOrReplaceTempView("bronze_err")
     spark.sql(f"""
-        MERGE INTO {CATALOGO}.operaciones.err_pipeline AS t
-        USING _bronze_err AS s
+        MERGE INTO {OPS}.err_pipeline AS t
+        USING bronze_err AS s
         ON t.capa = 'bronze' AND t.id_lote = s.id_lote AND t.tabla = s.tabla AND t.regla = s.regla
         WHEN NOT MATCHED THEN INSERT *
     """)
+
+
+# COMMAND ----------
+
+# MAGIC %md ## Ejecución: una tarea por tabla con dependencias explícitas
+
+# COMMAND ----------
+
+tareas = Ejecutor("silver")
+tareas.ejecutar("GEO_ZONAS", geo_zonas)
+tareas.ejecutar("CLI_REMITENTES", cli_remitentes)
+tareas.ejecutar("OPE_CONDUCTORES", ope_conductores, ["GEO_ZONAS"])
+tareas.ejecutar("GPS_RUTAS", gps_rutas, ["OPE_CONDUCTORES"])
+tareas.ejecutar("TMS_ENVIOS", tms_envios, ["GEO_ZONAS", "CLI_REMITENTES", "OPE_CONDUCTORES"])
+tareas.ejecutar("CAL_DESTINATARIOS", cal_destinatarios, ["TMS_ENVIOS"])
+tareas.ejecutar("DIR_NOVEDADES", dir_novedades, ["TMS_ENVIOS"])
+
+try:
+    cargar_errores_bronze()
 except Exception as error:  # sin carpeta de errores todavía: nada que cargar
-    print(f"Sin errores de Bronze que cargar: {str(error).splitlines()[0][:120]}")
+    print(f"Sin errores de Bronze que cargar: {resumir(error, 120)}")
 
-# Reporte de calidad por ejecución
-fin = datetime.now(UTC)
-tablas_df = spark.createDataFrame(
-    [
-        (
-            ID_LOTE,
-            fin,
-            c["tabla"],
-            c["filas_bronze"],
-            c["duplicados_exactos"],
-            c["versiones_reemplazadas"],
-            c["rechazados"],
-            c["filas_silver"],
-            c["pct_conformes"],
-        )
-        for c in calidad_tablas
-    ],
-    "id_lote string, fecha_utc timestamp, tabla string, filas_bronze long, "
-    "duplicados_exactos long, versiones_reemplazadas long, rechazados long, "
-    "filas_silver long, pct_conformes double",
-)
-columnas_df = spark.createDataFrame(
-    [(ID_LOTE, fin, *fila) for fila in calidad_columnas],
-    "id_lote string, fecha_utc timestamp, tabla string, columna string, nulos long, "
-    "pct_nulos double, clasificacion string, estrategia string",
-)
-for nombre, datos in [
-    ("calidad_silver_tablas", tablas_df),
-    ("calidad_silver_columnas", columnas_df),
-]:
-    destino = f"{CATALOGO}.operaciones.{nombre}"
-    if spark.catalog.tableExists(destino):
-        spark.sql(f"DELETE FROM {destino} WHERE id_lote = '{ID_LOTE}'")
-    datos.write.mode("append").saveAsTable(destino)
+# COMMAND ----------
 
-print(f"Silver terminado en {(fin - INICIO).seconds} s · lote {ID_LOTE}")
-display(tablas_df)
+# La tabla de calidad no existe si todas las tareas fallaron en la primera ejecución
+totales = {"filas": 0, "rechazados": 0}
+if spark.catalog.tableExists(f"{OPS}.calidad_silver_tablas"):
+    calidad = spark.table(f"{OPS}.calidad_silver_tablas").where(F.col("id_lote") == ID_LOTE)
+    totales = calidad.agg(
+        F.coalesce(F.sum("filas_silver"), F.lit(0)).alias("filas"),
+        F.coalesce(F.sum("rechazados"), F.lit(0)).alias("rechazados"),
+    ).first()
+    display(calidad.orderBy("tabla"))
 
 # COMMAND ----------
 
 display(
     spark.sql(f"""
     SELECT tabla, regla, motivo, COUNT(*) AS registros
-    FROM {CATALOGO}.operaciones.err_pipeline
+    FROM {OPS}.err_pipeline
     WHERE id_lote = '{ID_LOTE}' OR capa = 'bronze'
     GROUP BY tabla, regla, motivo
     ORDER BY tabla, registros DESC
 """)
 )
+
+# COMMAND ----------
+
+print(f"Silver terminado en {(datetime.now(UTC) - INICIO).seconds} s · lote {ID_LOTE}")
+tareas.cerrar("silver_transformar", filas=totales["filas"], rechazados=totales["rechazados"])

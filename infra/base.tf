@@ -24,7 +24,7 @@ resource "azurerm_log_analytics_workspace" "principal" {
   tags = local.etiquetas
 }
 
-# Destinatarios de las alertas: fallos del pipeline (Fase 4), anomalías de volumen (Fase 5) y presupuesto
+# Destinatarios de las alertas: fallos del pipeline (Fase 4), anomalías de volumen (Fase 4) y presupuesto
 resource "azurerm_monitor_action_group" "principal" {
   name                = "ag-${local.base}"
   resource_group_name = azurerm_resource_group.principal.name

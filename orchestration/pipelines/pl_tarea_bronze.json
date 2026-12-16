@@ -1,0 +1,210 @@
+{
+    "name": "pl_tarea_bronze",
+    "properties": {
+        "description": "Ejecuta pl_bronze_ingesta con hasta 3 reintentos y espera exponencial. Reintentar es seguro: las tablas ya copiadas quedan en SIN_CAMBIOS y solo se repite la ventana que falló.",
+        "folder": {
+            "name": "orquestacion"
+        },
+        "annotations": [
+            "fase4",
+            "orquestacion"
+        ],
+        "parameters": {
+            "capa": {
+                "type": "string"
+            },
+            "tarea": {
+                "type": "string"
+            },
+            "id_lote": {
+                "type": "string"
+            },
+            "esperas_s": {
+                "type": "array",
+                "defaultValue": [
+                    60,
+                    120,
+                    240
+                ]
+            },
+            "tablas": {
+                "type": "array"
+            }
+        },
+        "variables": {
+            "intentos": {
+                "type": "Array"
+            },
+            "resultado": {
+                "type": "String"
+            },
+            "detalle": {
+                "type": "String"
+            }
+        },
+        "activities": [
+            {
+                "name": "Reintentar_Con_Espera",
+                "type": "Until",
+                "dependsOn": [],
+                "userProperties": [],
+                "typeProperties": {
+                    "expression": {
+                        "value": "@or(not(equals(variables('resultado'), 'ERROR')), greater(length(variables('intentos')), length(pipeline().parameters.esperas_s)))",
+                        "type": "Expression"
+                    },
+                    "timeout": "0.06:00:00",
+                    "activities": [
+                        {
+                            "name": "Ejecutar_Bronze",
+                            "type": "ExecutePipeline",
+                            "dependsOn": [],
+                            "policy": {
+                                "secureInput": false
+                            },
+                            "userProperties": [],
+                            "typeProperties": {
+                                "pipeline": {
+                                    "referenceName": "pl_bronze_ingesta",
+                                    "type": "PipelineReference"
+                                },
+                                "waitOnCompletion": true,
+                                "parameters": {
+                                    "tablas": {
+                                        "value": "@pipeline().parameters.tablas",
+                                        "type": "Expression"
+                                    },
+                                    "id_lote_maestro": {
+                                        "value": "@pipeline().parameters.id_lote",
+                                        "type": "Expression"
+                                    }
+                                }
+                            }
+                        },
+                        {
+                            "name": "Guardar_Resultado",
+                            "type": "SetVariable",
+                            "dependsOn": [
+                                {
+                                    "activity": "Ejecutar_Bronze",
+                                    "dependencyConditions": [
+                                        "Completed"
+                                    ]
+                                }
+                            ],
+                            "userProperties": [],
+                            "policy": {
+                                "secureOutput": false,
+                                "secureInput": false
+                            },
+                            "typeProperties": {
+                                "variableName": "resultado",
+                                "value": {
+                                    "value": "@if(equals(activity('Ejecutar_Bronze').Status, 'Succeeded'), 'OK', if(or(contains(coalesce(activity('Ejecutar_Bronze')?.error?.message, 'sin detalle'), 'Invalid object name'), or(contains(coalesce(activity('Ejecutar_Bronze')?.error?.message, 'sin detalle'), 'Invalid column name'), contains(coalesce(activity('Ejecutar_Bronze')?.error?.message, 'sin detalle'), 'permission was denied'))), 'ERROR_DEFINITIVO', 'ERROR'))",
+                                    "type": "Expression"
+                                }
+                            }
+                        },
+                        {
+                            "name": "Guardar_Detalle",
+                            "type": "SetVariable",
+                            "dependsOn": [
+                                {
+                                    "activity": "Guardar_Resultado",
+                                    "dependencyConditions": [
+                                        "Completed"
+                                    ]
+                                }
+                            ],
+                            "userProperties": [],
+                            "policy": {
+                                "secureOutput": false,
+                                "secureInput": false
+                            },
+                            "typeProperties": {
+                                "variableName": "detalle",
+                                "value": {
+                                    "value": "@if(equals(activity('Ejecutar_Bronze').Status, 'Succeeded'), '', coalesce(activity('Ejecutar_Bronze')?.error?.message, 'sin detalle'))",
+                                    "type": "Expression"
+                                }
+                            }
+                        },
+                        {
+                            "name": "Contar_Intento",
+                            "type": "AppendVariable",
+                            "dependsOn": [
+                                {
+                                    "activity": "Guardar_Detalle",
+                                    "dependencyConditions": [
+                                        "Completed"
+                                    ]
+                                }
+                            ],
+                            "userProperties": [],
+                            "typeProperties": {
+                                "variableName": "intentos",
+                                "value": {
+                                    "value": "@concat(utcNow(), ' ', variables('resultado'))",
+                                    "type": "Expression"
+                                }
+                            }
+                        },
+                        {
+                            "name": "Espera_Exponencial",
+                            "type": "Wait",
+                            "dependsOn": [
+                                {
+                                    "activity": "Contar_Intento",
+                                    "dependencyConditions": [
+                                        "Succeeded"
+                                    ]
+                                }
+                            ],
+                            "userProperties": [],
+                            "typeProperties": {
+                                "waitTimeInSeconds": {
+                                    "value": "@if(or(not(equals(variables('resultado'), 'ERROR')), greater(length(variables('intentos')), length(pipeline().parameters.esperas_s))), 1, pipeline().parameters.esperas_s[min(sub(length(variables('intentos')), 1), sub(length(pipeline().parameters.esperas_s), 1))])",
+                                    "type": "Expression"
+                                }
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "name": "Si_Fallo",
+                "type": "IfCondition",
+                "dependsOn": [
+                    {
+                        "activity": "Reintentar_Con_Espera",
+                        "dependencyConditions": [
+                            "Succeeded"
+                        ]
+                    }
+                ],
+                "userProperties": [],
+                "typeProperties": {
+                    "expression": {
+                        "value": "@not(equals(variables('resultado'), 'OK'))",
+                        "type": "Expression"
+                    },
+                    "ifTrueActivities": [
+                        {
+                            "name": "Fallar_Tarea",
+                            "type": "Fail",
+                            "dependsOn": [],
+                            "userProperties": [],
+                            "typeProperties": {
+                                "message": {
+                                    "value": "@concat('[dag=pl_maestro_logitrack][capa=', pipeline().parameters.capa, '][tarea=', pipeline().parameters.tarea, '][lote=', pipeline().parameters.id_lote, '][intentos=', string(length(variables('intentos'))), '] ', substring(variables('detalle'), 0, min(length(variables('detalle')), 900)))",
+                                    "type": "Expression"
+                                },
+                                "errorCode": "TAREA_FALLIDA"
+                            }
+                        }
+                    ]
+                }
+            }
+        ]
+    }
+}
