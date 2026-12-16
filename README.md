@@ -42,7 +42,7 @@ La primera elección fue `southcentralus`, la permitida más cercana a México. 
 | 1 | Generación de datos sintéticos y modelo relacional | Completa — [evidencias](docs/evidencias/fase1/README.md) |
 | 2 | Infraestructura como código | Completa — [evidencias](docs/evidencias/fase2/README.md) |
 | 3 | Pipeline Medallion (Bronze, Silver, Gold) | Completa — [evidencias](docs/evidencias/fase3/README.md) |
-| 4 | Orquestación | En curso — [diseño](orchestration/README.md) |
+| 4 | Orquestación | Completa — [evidencias](docs/evidencias/fase4/README.md) |
 | 5 | Gobierno, seguridad y calidad | **No implementada** — ver [alcance de la entrega](docs/alcance_y_uso_de_ia.md) |
 
 El detalle de cambios está en [CHANGELOG.md](CHANGELOG.md). Vista general de las 5 fases: [`docs/arquitectura_5_fases.md`](docs/arquitectura_5_fases.md). Alcance de la entrega y uso de IA: [`docs/alcance_y_uso_de_ia.md`](docs/alcance_y_uso_de_ia.md).
@@ -113,6 +113,12 @@ Cómo leerla (el diagrama es un SVG animado: los puntos recorren Azure SQL, Bron
 | Monitoreo y alertas | Log Analytics, tres reglas de alerta con Action Group por correo (fallo, resumen y volumen) y libro de Azure Monitor | Desplegado (Fase 4) |
 | Calidad de datos | Validaciones propias en PySpark: reglas de Silver (A1 a A11), reporte de calidad por ejecución y 10 pruebas automatizadas (Q1 a Q9) | Implementada (Fase 3) |
 | Documentación | Markdown, Mermaid (diagrama ER y flujos) y un SVG animado para la arquitectura | Definido |
+
+### Por qué no hay despliegue continuo (CD)
+
+El CI valida cada push y pull request, pero no despliega. Para que GitHub Actions ejecutara `terraform apply` en Azure necesitaría una identidad de servicio en Entra ID (una entidad de servicio con secreto, o una aplicación con credenciales federadas OIDC), y ambas exigen registrar una aplicación. El tenant institucional del IPN no lo permite: es el mismo bloqueo (`Insufficient privileges to complete the operation`) que descartó Microsoft Fabric y que se repitió al intentar crear grupos de seguridad.
+
+La alternativa de guardar en GitHub las credenciales de una cuenta personal se descartó: sería un secreto de larga duración con permisos amplios sobre la suscripción, justo lo que gitleaks y Key Vault buscan evitar. Por eso el despliegue se hace desde la máquina local con `infra/tf.ps1`, que usa la sesión de `az login`, y el CI deja verificado que el código formatea, valida y pasa las pruebas antes de fusionarse. Con una cuenta que permita registrar aplicaciones, añadir CD sería un job adicional con `azure/login` por OIDC que ejecute `plan` en los pull requests y `apply` al fusionar a `main`.
 
 ## 6. Cómo replicar el proyecto
 

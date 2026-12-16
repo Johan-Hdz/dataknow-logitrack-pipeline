@@ -164,6 +164,8 @@ Validación: en el workspace, abre `/Shared/dataknow/unity_catalog/validar_unity
 | Data Factory Studio → **Administrar** → **Desencadenadores** | `tr_diario_0200_bogota` iniciado |
 | Databricks → **Jobs** → cada `job_*_dev` | *Run as* = `adf-dataknow-dev-cus-…` |
 
+Después, verifica el correo de `correo_alertas` con el código que envía Azure (portal → Action Group `ag-dataknow-<entorno>-cus` → **Notificaciones** → *Verificado*). Sin ese paso no llega ninguna alerta.
+
 `disparador_activo = false` detiene la ejecución diaria sin borrarla. Para cambiar el horario hay que detenerlo antes: Azure no permite modificar un disparador iniciado.
 
 ## Entornos
@@ -253,4 +255,5 @@ Después de un `plan` de prod, `.\infra\tf.ps1 dev init` deja Terraform apuntand
 | `No se esperaba -o en este momento` | `az` es `az.cmd` en Windows y `cmd.exe` interpreta `( ) \| < >` en `--query` | Filtrar el JSON en PowerShell |
 | `Error acquiring the state lock` | Una ejecución se interrumpió | `terraform -chdir=infra force-unlock <ID>`, solo si no hay otra ejecución |
 | Error 40613 al conectar a SQL | La base serverless se está reanudando | Esperar un minuto; `load.py` reintenta solo |
+| Las alertas se disparan pero no llega el correo | La dirección del Action Group no está verificada | Confirmar el código; si venció, reenviarlo desde el Action Group |
 | Databricks responde 403 | El usuario aún no entró al workspace | Abrir la URL del workspace una vez |

@@ -84,6 +84,8 @@ Silver y Gold ejecutan una tarea por tabla. Si una falla:
 
 Azure Monitor consulta los registros de Data Factory cada 5 minutos y usa el Action Group de la Fase 2. El correo llega unos minutos después del evento: es el tiempo que tardan los registros en estar disponibles más la frecuencia de evaluación. A cambio, la alerta funciona aunque Databricks esté caído, y no hace falta conectar una cuenta de correo personal (Logic Apps con Outlook).
 
+**Verificar la dirección es obligatorio.** Azure envía un código de verificación a cada correo nuevo del Action Group. Hasta confirmarlo, las alertas se disparan pero no se envía nada, aunque el receptor aparezca como `Enabled`. Si el código venció: portal → Action Group → **Reenviar correos electrónicos de verificación**.
+
 **Alertas de calidad** del resumen = reglas incumplidas por tabla + pruebas no aprobadas + anomalía de volumen.
 
 ## Identidad

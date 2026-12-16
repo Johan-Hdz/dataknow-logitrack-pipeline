@@ -6,6 +6,8 @@ El formato sigue [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y e
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-15 — Fase 4 completa
+
 Autor: Joahan Hernández Granados
 
 ### Added
@@ -14,7 +16,10 @@ Autor: Joahan Hernández Granados
 - 2026-12-15: `infra/orquestacion.tf`: identidad de Data Factory en Databricks con permisos mínimos de Unity Catalog, cinco jobs serverless con tiempo máximo, conexión `ls_databricks`, pipelines y disparador diario a las 02:00 de Bogotá.
 - 2026-12-15: `infra/monitoreo.tf`: alertas por correo de fallo, resumen diario y anomalía de volumen, y libro de Azure Monitor con el historial de ejecuciones.
 - 2026-12-15: `pipelines/operacion/`: utilidades comunes, `validar_volumen` (conciliación y ±30 % contra las últimas 7 ejecuciones) y `resumen_ejecucion`; tablas `control_volumen` y `ejecuciones_pipeline`.
+- 2026-12-15: Evidencias de la Fase 4 en `docs/evidencias/fase4/`: ejecución completa, historial de cuatro ejecuciones y correos de fallo, resumen y volumen.
+- 2026-12-15: `docs/alcance_y_uso_de_ia.md` (Fases 1 a 4 entregadas, Fase 5 no implementada, uso de IA) y `docs/arquitectura_5_fases.md`.
 - 2026-12-15: `tests/test_orquestacion.py`: dependencias del DAG, espera exponencial, parámetros, tiempos máximos y datos de las alertas.
+- 2026-12-15: README: sección «Por qué no hay despliegue continuo (CD)»: el tenant institucional no permite registrar aplicaciones en Entra ID, por lo que el CI valida y el despliegue se hace en local.
 
 ### Changed
 
@@ -24,6 +29,7 @@ Autor: Joahan Hernández Granados
 
 ### Fixed
 
+- 2026-12-15: El `apply` fallaba al crear varios notebooks en una carpeta nueva; ahora `databricks_directory` la crea antes.
 - 2026-12-15: `fact_rutas` elegía al azar la zona de la ruta en caso de empate, y dos ejecuciones sobre los mismos datos podían diferir; ahora gana la zona de menor id.
 
 ### Security
